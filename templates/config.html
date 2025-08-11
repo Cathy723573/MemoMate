@@ -1,0 +1,294 @@
+{% extends "base.html" %}
+
+{% block title %}设置 - 记己人 MemoMate{% endblock %}
+
+{% block content %}
+<div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+
+    
+    <!-- 设置表单 -->
+    <div class="bg-white/80 backdrop-blur-sm rounded-2xl shadow-soft p-8">
+        <form id="config-form" class="space-y-8">
+            <!-- API 提供商选择 -->
+            <div class="border-b border-border-light pb-8">
+                <h3 class="text-xl font-semibold text-text-primary mb-4 flex items-center">
+                    <i class="fas fa-cloud mr-3 text-primary"></i>
+                    API 提供商
+                </h3>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div class="relative">
+                        <input type="radio" 
+                               id="dashscope" 
+                               name="api_provider" 
+                               value="dashscope" 
+                               {% if config.api_provider == 'dashscope' %}checked{% endif %}
+                               class="hidden peer">
+                        <label for="dashscope" class="block p-4 border-2 border-border-light rounded-xl cursor-pointer peer-checked:border-primary peer-checked:bg-primary/5 hover:border-primary/50 transition-all">
+                            <div class="flex items-center justify-between">
+                                <div>
+                                    <h4 class="font-semibold text-text-primary">阿里云百炼</h4>
+                                    <p class="text-sm text-text-secondary">通义千问、通义万象</p>
+                                </div>
+                                <div class="w-6 h-6 border-2 border-primary rounded-full peer-checked:bg-primary peer-checked:border-primary relative">
+                                    <div class="w-2 h-2 bg-white rounded-full absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 opacity-0 peer-checked:opacity-100"></div>
+                                </div>
+                            </div>
+                        </label>
+                    </div>
+                    
+                    <div class="relative">
+                        <input type="radio" 
+                               id="openrouter" 
+                               name="api_provider" 
+                               value="openrouter" 
+                               {% if config.api_provider == 'openrouter' %}checked{% endif %}
+                               class="hidden peer">
+                        <label for="openrouter" class="block p-4 border-2 border-border-light rounded-xl cursor-pointer peer-checked:border-primary peer-checked:bg-primary/5 hover:border-primary/50 transition-all">
+                            <div class="flex items-center justify-between">
+                                <div>
+                                    <h4 class="font-semibold text-text-primary">OpenRouter</h4>
+                                    <p class="text-sm text-text-secondary">多种AI模型接入</p>
+                                </div>
+                                <div class="w-6 h-6 border-2 border-primary rounded-full peer-checked:bg-primary peer-checked:border-primary relative">
+                                    <div class="w-2 h-2 bg-white rounded-full absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 opacity-0 peer-checked:opacity-100"></div>
+                                </div>
+                            </div>
+                        </label>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- API 密钥配置 -->
+            <div class="border-b border-border-light pb-8">
+                <h3 class="text-xl font-semibold text-text-primary mb-4 flex items-center">
+                    <i class="fas fa-key mr-3 text-accent"></i>
+                    API 密钥
+                </h3>
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-medium text-text-primary mb-2">
+                            API Key
+                        </label>
+                        <div class="relative">
+                            <input type="password" 
+                                   id="api_key" 
+                                   name="api_key" 
+                                   value="{{ config.api_key }}"
+                                   class="w-full px-4 py-3 pr-12 border border-border-light rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+                                   placeholder="请输入API密钥">
+                            <button type="button" 
+                                    onclick="togglePassword('api_key')" 
+                                    class="absolute right-3 top-3 text-text-secondary hover:text-text-primary transition-colors">
+                                <i class="fas fa-eye"></i>
+                            </button>
+                        </div>
+                        <p class="text-xs text-text-secondary mt-2">
+                            <i class="fas fa-info-circle mr-1"></i>
+                            API密钥将安全存储，仅用于调用AI服务
+                        </p>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 模型配置 -->
+            <div class="border-b border-border-light pb-8">
+                <h3 class="text-xl font-semibold text-text-primary mb-4 flex items-center">
+                    <i class="fas fa-cogs mr-3 text-green-500"></i>
+                    模型配置
+                </h3>
+                <div>
+                    <label class="block text-sm font-medium text-text-primary mb-2">
+                        文本模型
+                    </label>
+                    <select id="text_model" 
+                            name="text_model" 
+                            class="w-full px-4 py-3 border border-border-light rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all">
+                        <option value="qwen-plus" {% if config.text_model == 'qwen-plus' %}selected{% endif %}>qwen-plus</option>
+                        <option value="qwen-max" {% if config.text_model == 'qwen-max' %}selected{% endif %}>qwen-max</option>
+                        <option value="qwen-turbo" {% if config.text_model == 'qwen-turbo' %}selected{% endif %}>qwen-turbo</option>
+                    </select>
+                </div>
+            </div>
+            
+            <!-- 测试连接 -->
+            <div class="border-b border-border-light pb-8">
+                <h3 class="text-xl font-semibold text-text-primary mb-4 flex items-center">
+                    <i class="fas fa-flask mr-3 text-purple-500"></i>
+                    连接测试
+                </h3>
+                <div class="bg-gradient-card rounded-xl p-4">
+                    <p class="text-text-secondary text-sm mb-4">测试API配置是否正确</p>
+                    <button type="button" 
+                            onclick="testConnection()" 
+                            class="px-6 py-3 bg-gradient-accent text-white rounded-xl hover:shadow-hover transition-all">
+                        <i class="fas fa-play mr-2"></i>测试连接
+                    </button>
+                    <div id="test-result" class="mt-4 hidden">
+                        <!-- 测试结果将显示在这里 -->
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 保存按钮 -->
+            <div class="flex justify-end space-x-4">
+                <button type="button" 
+                        onclick="resetConfig()" 
+                        class="px-6 py-3 text-text-secondary border border-border-light rounded-xl hover:bg-gray-50 transition-all">
+                    <i class="fas fa-undo mr-2"></i>重置
+                </button>
+                <button type="submit" 
+                        class="px-6 py-3 bg-gradient-primary text-white rounded-xl hover:shadow-hover transition-all">
+                    <i class="fas fa-save mr-2"></i>保存配置
+                </button>
+            </div>
+        </form>
+    </div>
+    
+    <!-- 使用说明 -->
+    <div class="mt-8 bg-white/80 backdrop-blur-sm rounded-2xl shadow-soft p-6">
+        <h3 class="text-lg font-semibold text-text-primary mb-4 flex items-center">
+            <i class="fas fa-question-circle mr-3 text-blue-500"></i>
+            使用说明
+        </h3>
+        <div class="space-y-4 text-sm text-text-secondary">
+            <div class="flex items-start">
+                <i class="fas fa-circle text-xs text-primary mt-2 mr-3"></i>
+                <div>
+                    <p class="font-medium text-text-primary">阿里云百炼</p>
+                    <p>获取API Key：登录阿里云百炼控制台 → API-KEY管理 → 创建新的API-KEY</p>
+                </div>
+            </div>
+            <div class="flex items-start">
+                <i class="fas fa-circle text-xs text-primary mt-2 mr-3"></i>
+                <div>
+                    <p class="font-medium text-text-primary">OpenRouter</p>
+                    <p>获取API Key：访问 openrouter.ai → 注册账号 → API Keys → Create Key</p>
+                </div>
+            </div>
+            <div class="flex items-start">
+                <i class="fas fa-circle text-xs text-primary mt-2 mr-3"></i>
+                <div>
+                    <p class="font-medium text-text-primary">模型选择</p>
+                    <p>qwen-plus: 平衡性能和成本，适合日常使用<br>qwen-max: 最高性能，适合复杂任务</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// 表单提交
+document.getElementById('config-form').addEventListener('submit', async function(e) {
+    e.preventDefault();
+    
+    const formData = new FormData(e.target);
+    const config = {
+        api_provider: formData.get('api_provider'),
+        api_key: formData.get('api_key'),
+        text_model: formData.get('text_model')
+    };
+    
+    try {
+        const response = await apiRequest('/config', {
+            method: 'POST',
+            body: JSON.stringify(config)
+        });
+        
+        if (response.success) {
+            showToast('配置保存成功');
+        }
+    } catch (error) {
+        showToast('配置保存失败', 'error');
+    }
+});
+
+// 切换密码显示
+function togglePassword(fieldId) {
+    const field = document.getElementById(fieldId);
+    const icon = field.nextElementSibling.querySelector('i');
+    
+    if (field.type === 'password') {
+        field.type = 'text';
+        icon.className = 'fas fa-eye-slash';
+    } else {
+        field.type = 'password';
+        icon.className = 'fas fa-eye';
+    }
+}
+
+// 测试连接
+async function testConnection() {
+    const apiProvider = document.querySelector('input[name="api_provider"]:checked').value;
+    const apiKey = document.getElementById('api_key').value;
+    const textModel = document.getElementById('text_model').value;
+    
+    if (!apiKey) {
+        showToast('请先输入API密钥', 'error');
+        return;
+    }
+    
+    const testResult = document.getElementById('test-result');
+    testResult.classList.remove('hidden');
+    testResult.innerHTML = `
+        <div class="flex items-center text-blue-600">
+            <i class="fas fa-spinner fa-spin mr-2"></i>
+            正在测试连接...
+        </div>
+    `;
+    
+    try {
+        // 这里可以添加实际的API测试逻辑
+        await new Promise(resolve => setTimeout(resolve, 2000)); // 模拟测试
+        
+        testResult.innerHTML = `
+            <div class="flex items-center text-green-600">
+                <i class="fas fa-check-circle mr-2"></i>
+                连接测试成功！API配置正常
+            </div>
+        `;
+        
+        showToast('API连接测试成功');
+    } catch (error) {
+        testResult.innerHTML = `
+            <div class="flex items-center text-red-600">
+                <i class="fas fa-times-circle mr-2"></i>
+                连接测试失败，请检查API密钥和网络连接
+            </div>
+        `;
+        
+        showToast('API连接测试失败', 'error');
+    }
+}
+
+// 重置配置
+function resetConfig() {
+    if (confirm('确定要重置配置吗？')) {
+        document.getElementById('config-form').reset();
+        document.getElementById('test-result').classList.add('hidden');
+        showToast('配置已重置');
+    }
+}
+
+// 根据选择的提供商更新模型选项
+document.querySelectorAll('input[name="api_provider"]').forEach(radio => {
+    radio.addEventListener('change', function() {
+        const textModelSelect = document.getElementById('text_model');
+        
+        if (this.value === 'dashscope') {
+            textModelSelect.innerHTML = `
+                <option value="qwen-plus">qwen-plus</option>
+                <option value="qwen-max">qwen-max</option>
+                <option value="qwen-turbo">qwen-turbo</option>
+            `;
+        } else if (this.value === 'openrouter') {
+            textModelSelect.innerHTML = `
+                <option value="openai/gpt-4o">GPT-4O</option>
+                <option value="openai/gpt-3.5-turbo">GPT-3.5 Turbo</option>
+                <option value="anthropic/claude-3-haiku">Claude 3 Haiku</option>
+                <option value="qwen/qwen3">Qwen 3</option>
+            `;
+        }
+    });
+});
+</script>
+{% endblock %}

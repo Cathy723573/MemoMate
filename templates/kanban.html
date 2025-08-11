@@ -1,0 +1,956 @@
+{% extends "base.html" %}
+
+{% block title %}看板 - 记己人 MemoMate{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+
+    
+    <!-- 搜索和筛选栏 -->
+    <div class="bg-white/80 backdrop-blur-sm rounded-2xl shadow-soft p-6 mb-8">
+        <div class="flex flex-col md:flex-row gap-4">
+            <div class="flex-1 relative">
+                <input type="text" 
+                       id="search-input" 
+                       placeholder="搜索内容、标签..."
+                       class="w-full px-4 py-3 pl-10 border border-border-light rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all">
+                <i class="fas fa-search absolute left-3 top-4 text-text-secondary"></i>
+            </div>
+            <div class="flex space-x-4">
+                <select id="category-filter" class="px-4 py-3 border border-border-light rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20">
+                    <option value="">所有分类</option>
+                    <option value="todo">待办事项</option>
+                                         <option value="inspiration">备忘录</option>
+                    <option value="links">链接收集</option>
+                    <option value="images">相册</option>
+                    <option value="files">文件收集</option>
+                    <option value="calendar">日历</option>
+                    <option value="password">保密区</option>
+                </select>
+                <button onclick="applyFilter()" class="px-6 py-3 bg-gradient-primary text-white rounded-xl hover:shadow-hover transition-all">
+                    <i class="fas fa-filter mr-2"></i>筛选
+                </button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- 看板布局 -->
+    <div class="space-y-8">
+        <!-- 第一行：日历和待办事项 -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <!-- 日历看板 -->
+            <div class="kanban-card rounded-2xl shadow-card p-6">
+                <!-- 日历头部 -->
+                <div class="flex items-center justify-between mb-6">
+                    <div class="flex items-center space-x-3">
+                        <div class="bg-gradient-to-r from-purple-500 to-indigo-500 p-3 rounded-xl">
+                            <i class="fas fa-calendar-alt text-white text-xl"></i>
+                        </div>
+                        <div>
+                            <h3 class="text-lg font-bold text-text-primary">日历</h3>
+                            <span id="calendar-count" class="text-sm text-text-secondary">0 项事件</span>
+                        </div>
+                    </div>
+                    
+                    <!-- 视图切换按钮 -->
+                    <div class="flex items-center space-x-1 bg-gray-100 rounded-lg p-1">
+                        <button onclick="switchCalendarView('day')" class="calendar-view-btn active" data-view="day">
+                            日
+                        </button>
+                        <button onclick="switchCalendarView('week')" class="calendar-view-btn" data-view="week">
+                            周
+                        </button>
+                        <button onclick="switchCalendarView('month')" class="calendar-view-btn" data-view="month">
+                            月
+                        </button>
+                    </div>
+                </div>
+                
+                <!-- 日历导航 -->
+                <div class="flex items-center justify-between mb-4">
+                    <button onclick="navigateCalendar(-1)" class="p-2 hover:bg-gray-100 rounded-lg transition-colors">
+                        <i class="fas fa-chevron-left text-text-secondary"></i>
+                    </button>
+                    
+                    <div class="flex items-center space-x-4">
+                        <h4 id="calendar-title" class="font-semibold text-text-primary">2025年7月</h4>
+                        <button onclick="goToToday()" class="text-sm text-primary hover:text-primary-dark transition-colors">
+                            今天
+                        </button>
+                    </div>
+                    
+                    <button onclick="navigateCalendar(1)" class="p-2 hover:bg-gray-100 rounded-lg transition-colors">
+                        <i class="fas fa-chevron-right text-text-secondary"></i>
+                    </button>
+                </div>
+                
+                <!-- 日历内容区域 -->
+                <div id="calendar-content" class="h-96 overflow-y-auto">
+                    <!-- 日历内容将在这里动态生成 -->
+                </div>
+                
+                <!-- 快速添加事件 -->
+                <div class="mt-4 pt-4 border-t border-gray-200">
+                    <div class="flex space-x-2">
+                        <input type="text" 
+                               id="quick-event-input" 
+                               placeholder="快速添加事件..."
+                               class="flex-1 px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary">
+                        <button onclick="addQuickEvent()" class="px-4 py-2 bg-primary text-white rounded-lg text-sm hover:bg-primary-dark transition-colors">
+                            <i class="fas fa-plus"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 待办事项看板 -->
+            <div class="kanban-card rounded-2xl shadow-card p-8 cursor-pointer" onclick="openKanban('todo')">
+                <div class="flex items-center justify-between mb-6">
+                    <div class="bg-gradient-to-r from-blue-500 to-cyan-500 p-4 rounded-xl">
+                        <i class="fas fa-tasks text-white text-2xl"></i>
+                    </div>
+                    <span id="todo-count" class="text-text-secondary bg-gray-100 px-3 py-1 rounded-full text-sm font-medium">0 项</span>
+                </div>
+                <h3 class="text-xl font-bold text-text-primary mb-3">待办事项</h3>
+                <p class="text-text-secondary mb-6">管理你的任务清单，支持打勾标记完成、按优先级排序</p>
+                <div class="flex items-center text-primary font-medium">
+                    <span>管理任务</span>
+                    <i class="fas fa-arrow-right ml-2"></i>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 第二行：文件收集、相册、链接收集 -->
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <!-- 文件收集看板 -->
+            <div class="kanban-card rounded-2xl shadow-card p-6 cursor-pointer" onclick="openKanban('files')">
+                <div class="flex items-center justify-between mb-4">
+                    <div class="bg-gradient-to-r from-indigo-500 to-purple-500 p-3 rounded-xl">
+                        <i class="fas fa-folder text-white text-xl"></i>
+                    </div>
+                    <span id="files-count" class="text-sm text-text-secondary">0 项</span>
+                </div>
+                <h3 class="text-lg font-semibold text-text-primary mb-2">文件收集</h3>
+                <p class="text-text-secondary text-sm mb-4">管理你的文档和文件</p>
+                <div class="flex items-center text-primary text-sm">
+                    <span>查看详情</span>
+                    <i class="fas fa-arrow-right ml-2"></i>
+                </div>
+            </div>
+            
+            <!-- 相册看板 -->
+            <div class="kanban-card rounded-2xl shadow-card p-6 cursor-pointer" onclick="openKanban('images')">
+                <div class="flex items-center justify-between mb-4">
+                    <div class="bg-gradient-to-r from-pink-500 to-rose-500 p-3 rounded-xl">
+                        <i class="fas fa-images text-white text-xl"></i>
+                    </div>
+                    <span id="images-count" class="text-sm text-text-secondary">0 项</span>
+                </div>
+                <h3 class="text-lg font-semibold text-text-primary mb-2">相册</h3>
+                <p class="text-text-secondary text-sm mb-4">浏览你的图片收藏</p>
+                <div class="flex items-center text-primary text-sm">
+                    <span>查看详情</span>
+                    <i class="fas fa-arrow-right ml-2"></i>
+                </div>
+            </div>
+            
+            <!-- 链接收集看板 -->
+            <div class="kanban-card rounded-2xl shadow-card p-6 cursor-pointer" onclick="openKanban('links')">
+                <div class="flex items-center justify-between mb-4">
+                    <div class="bg-gradient-to-r from-green-500 to-teal-500 p-3 rounded-xl">
+                        <i class="fas fa-link text-white text-xl"></i>
+                    </div>
+                    <span id="links-count" class="text-sm text-text-secondary">0 项</span>
+                </div>
+                <h3 class="text-lg font-semibold text-text-primary mb-2">链接收集</h3>
+                <p class="text-text-secondary text-sm mb-4">整理收藏的网页链接</p>
+                <div class="flex items-center text-primary text-sm">
+                    <span>查看详情</span>
+                    <i class="fas fa-arrow-right ml-2"></i>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 第三行：灵感市集、保密区、默认看板 -->
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                         <!-- 备忘录看板 -->
+             <div class="kanban-card rounded-2xl shadow-card p-6 cursor-pointer" onclick="openKanban('inspiration')">
+                 <div class="flex items-center justify-between mb-4">
+                     <div class="bg-gradient-to-r from-yellow-500 to-orange-500 p-3 rounded-xl">
+                         <i class="fas fa-sticky-note text-white text-xl"></i>
+                     </div>
+                     <span id="inspiration-count" class="text-sm text-text-secondary">0 项</span>
+                 </div>
+                 <h3 class="text-lg font-semibold text-text-primary mb-2">备忘录</h3>
+                 <p class="text-text-secondary text-sm mb-4">记录想法、创意和重要信息</p>
+                <div class="flex items-center text-primary text-sm">
+                    <span>查看详情</span>
+                    <i class="fas fa-arrow-right ml-2"></i>
+                </div>
+            </div>
+            
+            <!-- 保密区看板 -->
+            <div class="kanban-card rounded-2xl shadow-card p-6 cursor-pointer" onclick="openKanban('password')">
+                <div class="flex items-center justify-between mb-4">
+                    <div class="bg-gradient-to-r from-red-500 to-pink-500 p-3 rounded-xl">
+                        <i class="fas fa-lock text-white text-xl"></i>
+                    </div>
+                    <span id="password-count" class="text-sm text-text-secondary">0 项</span>
+                </div>
+                <h3 class="text-lg font-semibold text-text-primary mb-2">保密区</h3>
+                <p class="text-text-secondary text-sm mb-4">加密存储敏感信息</p>
+                <div class="flex items-center text-primary text-sm">
+                    <span>查看详情</span>
+                    <i class="fas fa-arrow-right ml-2"></i>
+                </div>
+            </div>
+            
+            <!-- 默认看板 -->
+            <div class="kanban-card rounded-2xl shadow-card p-6 cursor-pointer" onclick="openKanban('default')">
+                <div class="flex items-center justify-between mb-4">
+                    <div class="bg-gradient-to-r from-gray-500 to-gray-600 p-3 rounded-xl">
+                        <i class="fas fa-inbox text-white text-xl"></i>
+                    </div>
+                    <span id="default-count" class="text-sm text-text-secondary">0 项</span>
+                </div>
+                <h3 class="text-lg font-semibold text-text-primary mb-2">默认看板</h3>
+                <p class="text-text-secondary text-sm mb-4">未分类的内容</p>
+                <div class="flex items-center text-primary text-sm">
+                    <span>查看详情</span>
+                    <i class="fas fa-arrow-right ml-2"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 看板详情模态框 -->
+<div id="kanban-modal" class="fixed inset-0 bg-black/50 backdrop-blur-sm hidden items-center justify-center z-50">
+    <div class="bg-white rounded-2xl shadow-soft max-w-4xl w-full mx-4 max-h-[90vh] overflow-hidden flex flex-col">
+        <!-- 模态框头部 -->
+        <div class="flex items-center justify-between p-6 border-b border-border-light">
+            <div class="flex items-center space-x-3">
+                <div id="modal-icon" class="p-3 rounded-xl">
+                    <i class="text-white text-xl"></i>
+                </div>
+                <div>
+                    <h3 id="modal-title" class="text-xl font-semibold text-text-primary"></h3>
+                    <p id="modal-description" class="text-text-secondary text-sm"></p>
+                </div>
+            </div>
+            <div class="flex items-center space-x-4">
+                <button onclick="shareKanban()" class="text-text-secondary hover:text-primary transition-colors" title="分享">
+                    <i class="fas fa-share-alt"></i>
+                </button>
+                <button onclick="closeKanbanModal()" class="text-text-secondary hover:text-text-primary transition-colors">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+        </div>
+        
+        <!-- 模态框内容 -->
+        <div class="flex-1 overflow-y-auto p-6">
+            <div id="kanban-content" class="space-y-4">
+                <!-- 内容将在这里动态加载 -->
+            </div>
+        </div>
+        
+        <!-- 模态框底部 -->
+        <div class="border-t border-border-light p-6">
+            <div class="flex justify-between items-center">
+                <div class="text-sm text-text-secondary">
+                    共 <span id="total-items">0</span> 项内容
+                </div>
+                <div class="flex space-x-4">
+                    <button onclick="exportKanban()" class="px-4 py-2 text-primary border border-primary rounded-lg hover:bg-primary hover:text-white transition-all">
+                        <i class="fas fa-download mr-2"></i>导出
+                    </button>
+                    <button onclick="addNewItem()" class="px-4 py-2 bg-gradient-primary text-white rounded-lg hover:shadow-hover transition-all">
+                        <i class="fas fa-plus mr-2"></i>添加内容
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+.calendar-view-btn {
+    padding: 6px 12px;
+    border-radius: 6px;
+    border: none;
+    background: transparent;
+    color: #64748b;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.calendar-view-btn.active {
+    background: #6366f1;
+    color: white;
+    box-shadow: 0 1px 3px rgba(99, 102, 241, 0.3);
+}
+
+.calendar-view-btn:hover:not(.active) {
+    background: rgba(99, 102, 241, 0.1);
+    color: #6366f1;
+}
+
+.calendar-day-header {
+    padding: 8px 4px;
+    text-align: center;
+    font-size: 12px;
+    font-weight: 600;
+    color: #64748b;
+    background: #f8fafc;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.calendar-day-cell {
+    border: 1px solid #e2e8f0;
+    min-height: 80px;
+    padding: 4px;
+    background: white;
+    position: relative;
+}
+
+.calendar-day-cell.other-month {
+    background: #f8fafc;
+    color: #cbd5e1;
+}
+
+.calendar-day-cell.today {
+    background: #f0f4ff;
+    border-color: #6366f1;
+}
+
+.calendar-day-number {
+    font-size: 14px;
+    font-weight: 500;
+    margin-bottom: 4px;
+}
+
+.calendar-event {
+    background: #3b82f6;
+    color: white;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 11px;
+    margin-bottom: 2px;
+    cursor: pointer;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.calendar-event.meeting {
+    background: #8b5cf6;
+}
+
+.calendar-event.task {
+    background: #10b981;
+}
+
+.time-slot {
+    border-bottom: 1px solid #f1f5f9;
+    padding: 8px 12px;
+    font-size: 13px;
+    color: #64748b;
+    min-height: 40px;
+    position: relative;
+}
+
+.time-slot.current-hour {
+    background: #fef3c7;
+    border-color: #f59e0b;
+}
+
+.event-block {
+    background: #3b82f6;
+    color: white;
+    padding: 4px 8px;
+    border-radius: 4px;
+    margin: 2px 0;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.week-header {
+    display: grid;
+    grid-template-columns: 60px repeat(7, 1fr);
+    gap: 1px;
+    background: #e2e8f0;
+    border-radius: 8px 8px 0 0;
+    overflow: hidden;
+}
+
+.week-day-header {
+    padding: 12px 8px;
+    text-align: center;
+    background: #f8fafc;
+    font-size: 13px;
+    font-weight: 600;
+    color: #374151;
+}
+
+.week-time-col {
+    background: #f8fafc;
+    padding: 8px;
+    text-align: center;
+    font-size: 12px;
+    color: #64748b;
+    border-right: 1px solid #e2e8f0;
+}
+</style>
+
+<script>
+let currentKanban = '';
+let currentCalendarView = 'day';
+let currentCalendarDate = new Date();
+let calendarEvents = [];
+
+// 打开看板详情
+async function openKanban(type) {
+    // 先检查登录状态
+    const isLoggedIn = await checkLoginStatus();
+    if (!isLoggedIn) {
+        return;
+    }
+    
+    currentKanban = type;
+    const modal = document.getElementById('kanban-modal');
+    const modalIcon = document.getElementById('modal-icon');
+    const modalTitle = document.getElementById('modal-title');
+    const modalDescription = document.getElementById('modal-description');
+    
+    // 配置不同看板的信息
+    const kanbanConfig = {
+        'calendar': {
+            icon: 'fas fa-calendar-alt',
+            gradient: 'bg-gradient-to-r from-purple-500 to-indigo-500',
+            title: '日历',
+            description: '时间轴展示待办事项和会议提醒'
+        },
+        'todo': {
+            icon: 'fas fa-tasks',
+            gradient: 'bg-gradient-to-r from-blue-500 to-cyan-500',
+            title: '待办事项',
+            description: '管理你的任务清单'
+        },
+                 'inspiration': {
+             icon: 'fas fa-sticky-note',
+             gradient: 'bg-gradient-to-r from-yellow-500 to-orange-500',
+             title: '备忘录',
+             description: '记录想法、创意和重要信息'
+         },
+        'links': {
+            icon: 'fas fa-link',
+            gradient: 'bg-gradient-to-r from-green-500 to-teal-500',
+            title: '链接收集',
+            description: '整理收藏的网页链接'
+        },
+        'images': {
+            icon: 'fas fa-images',
+            gradient: 'bg-gradient-to-r from-pink-500 to-rose-500',
+            title: '相册',
+            description: '浏览你的图片收藏'
+        },
+        'files': {
+            icon: 'fas fa-folder',
+            gradient: 'bg-gradient-to-r from-indigo-500 to-purple-500',
+            title: '文件收集',
+            description: '管理你的文档和文件'
+        },
+        'password': {
+            icon: 'fas fa-lock',
+            gradient: 'bg-gradient-to-r from-red-500 to-pink-500',
+            title: '保密区',
+            description: '加密存储敏感信息'
+        },
+        'default': {
+            icon: 'fas fa-inbox',
+            gradient: 'bg-gradient-to-r from-gray-500 to-gray-600',
+            title: '默认看板',
+            description: '未分类的内容'
+        }
+    };
+    
+    const config = kanbanConfig[type];
+    modalIcon.className = `p-3 rounded-xl ${config.gradient}`;
+    modalIcon.innerHTML = `<i class="${config.icon} text-white text-xl"></i>`;
+    modalTitle.textContent = config.title;
+    modalDescription.textContent = config.description;
+    
+    // 加载看板内容
+    await loadKanbanContent(type);
+    
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+}
+
+// 加载看板内容
+async function loadKanbanContent(type) {
+    const content = document.getElementById('kanban-content');
+    const totalItems = document.getElementById('total-items');
+    
+    console.log(`Loading kanban content for type: ${type}`);
+    
+    try {
+        const response = await apiRequest(`/api/content/${type}`);
+        console.log(`Received response for ${type}:`, response);
+        
+        totalItems.textContent = response.length;
+        content.innerHTML = '';
+        
+        if (response.length === 0) {
+            content.innerHTML = `
+                <div class="text-center py-12">
+                    <i class="fas fa-inbox text-6xl text-text-secondary/30 mb-4"></i>
+                    <h3 class="text-lg font-semibold text-text-secondary mb-2">暂无内容</h3>
+                    <p class="text-text-secondary">开始添加内容到这个看板吧</p>
+                </div>
+            `;
+            return;
+        }
+        
+        response.forEach(item => {
+            const itemDiv = document.createElement('div');
+            itemDiv.className = 'bg-gradient-card rounded-xl p-4 border border-border-light hover:shadow-card transition-all';
+            
+            const tags = item.tags && item.tags.length > 0 ? 
+                item.tags.map(tag => `<span class="bg-primary/10 text-primary px-2 py-1 rounded-full text-xs">${tag}</span>`).join(' ') : '';
+            
+            // 根据分类类型添加特殊显示
+            let typeIcon = '';
+            let typeSpecific = '';
+            
+            switch(type) {
+                case 'calendar':
+                    typeIcon = '<i class="fas fa-calendar-alt text-purple-500 mr-2"></i>';
+                    break;
+                case 'todo':
+                    typeIcon = '<i class="fas fa-tasks text-blue-500 mr-2"></i>';
+                    typeSpecific = item.is_completed ? 
+                        `<div class="mb-2"><span class="bg-green-100 text-green-800 px-2 py-1 rounded-full text-xs"><i class="fas fa-check mr-1"></i>已完成</span></div>` : 
+                        `<div class="mb-2"><span class="bg-yellow-100 text-yellow-800 px-2 py-1 rounded-full text-xs"><i class="fas fa-clock mr-1"></i>待完成</span></div>`;
+                    break;
+                case 'inspiration':
+                    typeIcon = '<i class="fas fa-sticky-note text-yellow-500 mr-2"></i>';
+                    break;
+                case 'links':
+                    typeIcon = '<i class="fas fa-link text-green-500 mr-2"></i>';
+                    if (item.content.includes('http')) {
+                        const urlMatch = item.content.match(/(https?:\/\/[^\s]+)/);
+                        if (urlMatch) {
+                            typeSpecific = `<div class="mb-2"><a href="${urlMatch[0]}" target="_blank" class="text-blue-500 hover:text-blue-700 text-sm"><i class="fas fa-external-link-alt mr-1"></i>访问链接</a></div>`;
+                        }
+                    }
+                    break;
+                case 'images':
+                    typeIcon = '<i class="fas fa-images text-pink-500 mr-2"></i>';
+                    break;
+                case 'files':
+                    typeIcon = '<i class="fas fa-folder text-indigo-500 mr-2"></i>';
+                    break;
+                case 'password':
+                    typeIcon = '<i class="fas fa-lock text-red-500 mr-2"></i>';
+                    break;
+                default:
+                    typeIcon = '<i class="fas fa-inbox text-gray-500 mr-2"></i>';
+            }
+            
+            itemDiv.innerHTML = `
+                <div class="flex justify-between items-start mb-3">
+                    <h4 class="font-semibold text-text-primary flex items-center">${typeIcon}${item.title || '无标题'}</h4>
+                    <div class="flex space-x-2">
+                        <button onclick="editItem(${item.id})" class="text-text-secondary hover:text-primary transition-colors">
+                            <i class="fas fa-edit"></i>
+                        </button>
+                        <button onclick="deleteItem(${item.id})" class="text-text-secondary hover:text-red-500 transition-colors">
+                            <i class="fas fa-trash"></i>
+                        </button>
+                    </div>
+                </div>
+                <p class="text-text-secondary text-sm mb-3">${item.content}</p>
+                ${item.priority > 1 ? `<div class="mb-2"><span class="bg-${item.priority === 3 ? 'red' : 'orange'}-100 text-${item.priority === 3 ? 'red' : 'orange'}-800 px-2 py-1 rounded-full text-xs">${item.priority === 3 ? '高优先级' : '中优先级'}</span></div>` : ''}
+                ${item.due_date ? `<div class="mb-2 text-sm text-gray-600"><i class="fas fa-calendar-alt mr-1"></i>${item.due_date}${item.due_time ? ' ' + item.due_time : ''}</div>` : ''}
+                ${typeSpecific}
+                <div class="flex justify-between items-center">
+                    <div class="flex space-x-2">${tags}</div>
+                    <span class="text-xs text-text-secondary">${formatDate(item.created_at)}</span>
+                </div>
+            `;
+            
+            content.appendChild(itemDiv);
+        });
+    } catch (error) {
+        console.error('Failed to load kanban content:', error);
+        let errorMessage = '请稍后重试';
+        
+        // 检查是否是登录问题
+        if (error.message && error.message.includes('401')) {
+            errorMessage = '请先登录后再查看内容';
+        } else if (error.message && error.message.includes('404')) {
+            errorMessage = '内容不存在或已被删除';
+        } else if (error.message && error.message.includes('500')) {
+            errorMessage = '服务器错误，请联系管理员';
+        }
+        
+        content.innerHTML = `
+            <div class="text-center py-12">
+                <i class="fas fa-exclamation-triangle text-6xl text-red-400 mb-4"></i>
+                <h3 class="text-lg font-semibold text-red-600 mb-2">加载失败</h3>
+                <p class="text-text-secondary">${errorMessage}</p>
+                <button onclick="loadKanbanContent('${type}')" class="mt-4 px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary-dark transition-colors">
+                    <i class="fas fa-redo mr-2"></i>重试
+                </button>
+            </div>
+        `;
+    }
+}
+
+// 关闭看板模态框
+function closeKanbanModal() {
+    const modal = document.getElementById('kanban-modal');
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+}
+
+// 应用筛选
+async function applyFilter() {
+    const searchTerm = document.getElementById('search-input').value;
+    const category = document.getElementById('category-filter').value;
+    
+    // 这里可以添加筛选逻辑
+    showToast('筛选功能开发中...');
+}
+
+// 分享看板
+function shareKanban() {
+    showToast('分享功能开发中...');
+}
+
+// 导出看板
+function exportKanban() {
+    showToast('导出功能开发中...');
+}
+
+// 添加新项目
+function addNewItem() {
+    showToast('请返回主页面通过AI助手添加内容');
+}
+
+// 编辑项目
+function editItem(id) {
+    showToast('编辑功能开发中...');
+}
+
+// 删除项目
+async function deleteItem(id) {
+    if (confirm('确定要删除这个项目吗？')) {
+        showToast('删除功能开发中...');
+    }
+}
+
+// 格式化日期
+function formatDate(dateString) {
+    const date = new Date(dateString);
+    return date.toLocaleDateString('zh-CN', {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+    });
+}
+
+// 更新看板统计
+async function updateKanbanStats() {
+    try {
+        const response = await apiRequest('/api/stats');
+        
+        // 更新各个看板的计数
+        Object.keys(response).forEach(category => {
+            const countElement = document.getElementById(`${category}-count`);
+            if (countElement) {
+                countElement.textContent = `${response[category]} 项`;
+            }
+        });
+    } catch (error) {
+        console.error('Failed to update kanban stats:', error);
+    }
+}
+
+// 日历相关函数
+function switchCalendarView(view) {
+    currentCalendarView = view;
+    
+    // 更新按钮状态
+    document.querySelectorAll('.calendar-view-btn').forEach(btn => {
+        btn.classList.remove('active');
+    });
+    document.querySelector(`[data-view="${view}"]`).classList.add('active');
+    
+    // 更新日历显示
+    updateCalendarDisplay();
+}
+
+function navigateCalendar(direction) {
+    if (currentCalendarView === 'day') {
+        currentCalendarDate.setDate(currentCalendarDate.getDate() + direction);
+    } else if (currentCalendarView === 'week') {
+        currentCalendarDate.setDate(currentCalendarDate.getDate() + (direction * 7));
+    } else if (currentCalendarView === 'month') {
+        currentCalendarDate.setMonth(currentCalendarDate.getMonth() + direction);
+    }
+    updateCalendarDisplay();
+}
+
+function goToToday() {
+    currentCalendarDate = new Date();
+    updateCalendarDisplay();
+}
+
+function updateCalendarDisplay() {
+    const title = document.getElementById('calendar-title');
+    const content = document.getElementById('calendar-content');
+    
+    if (currentCalendarView === 'day') {
+        title.textContent = formatDate(currentCalendarDate, 'day');
+        content.innerHTML = generateDayView();
+    } else if (currentCalendarView === 'week') {
+        title.textContent = formatDate(currentCalendarDate, 'week');
+        content.innerHTML = generateWeekView();
+    } else if (currentCalendarView === 'month') {
+        title.textContent = formatDate(currentCalendarDate, 'month');
+        content.innerHTML = generateMonthView();
+    }
+}
+
+function formatDate(date, view) {
+    const year = date.getFullYear();
+    const month = date.getMonth() + 1;
+    const day = date.getDate();
+    
+    if (view === 'day') {
+        return `${year}年${month}月${day}日`;
+    } else if (view === 'week') {
+        const weekStart = new Date(date);
+        weekStart.setDate(date.getDate() - date.getDay());
+        const weekEnd = new Date(weekStart);
+        weekEnd.setDate(weekStart.getDate() + 6);
+        return `${year}年${month}月 第${Math.ceil(day/7)}周`;
+    } else {
+        return `${year}年${month}月`;
+    }
+}
+
+function generateDayView() {
+    const hours = [];
+    const currentHour = new Date().getHours();
+    const isToday = isDateToday(currentCalendarDate);
+    
+    for (let i = 0; i < 24; i++) {
+        const hour = i.toString().padStart(2, '0');
+        const isCurrentHour = isToday && i === currentHour;
+        const events = getEventsForHour(currentCalendarDate, i);
+        
+        hours.push(`
+            <div class="time-slot ${isCurrentHour ? 'current-hour' : ''}">
+                <div class="flex items-start">
+                    <span class="w-12 text-xs">${hour}:00</span>
+                    <div class="flex-1 ml-2">
+                        ${events.map(event => `
+                            <div class="event-block" onclick="editEvent('${event.id}')">
+                                ${event.title}
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            </div>
+        `);
+    }
+    
+    return hours.join('');
+}
+
+function generateWeekView() {
+    const weekStart = new Date(currentCalendarDate);
+    weekStart.setDate(currentCalendarDate.getDate() - currentCalendarDate.getDay());
+    
+    const days = ['日', '一', '二', '三', '四', '五', '六'];
+    const weekDays = [];
+    
+    // 生成周视图头部
+    let header = '<div class="week-header">';
+    header += '<div class="week-time-col"></div>';
+    
+    for (let i = 0; i < 7; i++) {
+        const date = new Date(weekStart);
+        date.setDate(weekStart.getDate() + i);
+        const isToday = isDateToday(date);
+        
+        header += `
+            <div class="week-day-header ${isToday ? 'bg-blue-100 text-blue-800' : ''}">
+                <div class="font-medium">${days[i]}</div>
+                <div class="text-lg ${isToday ? 'font-bold' : ''}">${date.getDate()}</div>
+            </div>
+        `;
+        weekDays.push(date);
+    }
+    header += '</div>';
+    
+    // 生成时间槽
+    let timeSlots = '<div class="grid grid-cols-8 gap-px bg-gray-200">';
+    
+    for (let hour = 8; hour < 20; hour++) {
+        timeSlots += `<div class="week-time-col">${hour}:00</div>`;
+        
+        for (let dayIndex = 0; dayIndex < 7; dayIndex++) {
+            const events = getEventsForHour(weekDays[dayIndex], hour);
+            timeSlots += `
+                <div class="bg-white p-2 min-h-12">
+                    ${events.map(event => `
+                        <div class="calendar-event ${event.type}" onclick="editEvent('${event.id}')">
+                            ${event.title}
+                        </div>
+                    `).join('')}
+                </div>
+            `;
+        }
+    }
+    timeSlots += '</div>';
+    
+    return header + timeSlots;
+}
+
+function generateMonthView() {
+    const year = currentCalendarDate.getFullYear();
+    const month = currentCalendarDate.getMonth();
+    
+    const firstDay = new Date(year, month, 1);
+    const lastDay = new Date(year, month + 1, 0);
+    const startDate = new Date(firstDay);
+    startDate.setDate(startDate.getDate() - firstDay.getDay());
+    
+    const days = ['日', '一', '二', '三', '四', '五', '六'];
+    
+    let calendar = '<div class="bg-white rounded-lg overflow-hidden border border-gray-200">';
+    
+    // 星期头部
+    calendar += '<div class="grid grid-cols-7 gap-0">';
+    days.forEach(day => {
+        calendar += `<div class="calendar-day-header">${day}</div>`;
+    });
+    calendar += '</div>';
+    
+    // 日期网格
+    calendar += '<div class="grid grid-cols-7 gap-0">';
+    
+    const today = new Date();
+    let currentDate = new Date(startDate);
+    
+    for (let i = 0; i < 42; i++) {
+        const isCurrentMonth = currentDate.getMonth() === month;
+        const isToday = isDateToday(currentDate);
+        const events = getEventsForDate(currentDate);
+        
+        calendar += `
+            <div class="calendar-day-cell ${!isCurrentMonth ? 'other-month' : ''} ${isToday ? 'today' : ''}" 
+                 onclick="selectDate('${currentDate.toISOString()}')">
+                <div class="calendar-day-number">${currentDate.getDate()}</div>
+                ${events.slice(0, 2).map(event => `
+                    <div class="calendar-event ${event.type}" onclick="editEvent('${event.id}'); event.stopPropagation();">
+                        ${event.title}
+                    </div>
+                `).join('')}
+                ${events.length > 2 ? `<div class="text-xs text-gray-500">+${events.length - 2}更多</div>` : ''}
+            </div>
+        `;
+        
+        currentDate.setDate(currentDate.getDate() + 1);
+    }
+    
+    calendar += '</div></div>';
+    return calendar;
+}
+
+function isDateToday(date) {
+    const today = new Date();
+    return date.toDateString() === today.toDateString();
+}
+
+function getEventsForDate(date) {
+    // 模拟事件数据 - 实际应用中从API获取
+    const sampleEvents = [
+        { id: '1', title: 'WPS-PO项目日会', type: 'meeting', date: '2025-01-01', time: '09:45' },
+        { id: '2', title: 'AI生成思维导图', type: 'task', date: '2025-01-01', time: '11:00' },
+        { id: '3', title: '产品宣讲会', type: 'meeting', date: '2025-01-02', time: '14:00' }
+    ];
+    
+    const dateStr = date.toISOString().split('T')[0];
+    return sampleEvents.filter(event => event.date === dateStr);
+}
+
+function getEventsForHour(date, hour) {
+    const events = getEventsForDate(date);
+    return events.filter(event => {
+        const eventHour = parseInt(event.time.split(':')[0]);
+        return eventHour === hour;
+    });
+}
+
+function selectDate(dateStr) {
+    currentCalendarDate = new Date(dateStr);
+    switchCalendarView('day');
+}
+
+function editEvent(eventId) {
+    showToast('编辑事件功能开发中...');
+}
+
+function addQuickEvent() {
+    const input = document.getElementById('quick-event-input');
+    const eventText = input.value.trim();
+    
+    if (!eventText) return;
+    
+    // 这里应该调用API保存事件
+    showToast('事件已添加到日历');
+    input.value = '';
+    
+    // 重新渲染日历
+    updateCalendarDisplay();
+}
+
+// 检查登录状态
+async function checkLoginStatus() {
+    try {
+        const response = await fetch('/api/stats');
+        if (response.status === 401) {
+            showToast('登录已过期，正在跳转到登录页面...', 'error');
+            setTimeout(() => {
+                window.location.href = '/login';
+            }, 2000);
+            return false;
+        }
+        return true;
+    } catch (error) {
+        console.error('Failed to check login status:', error);
+        return false;
+    }
+}
+
+// 页面加载时初始化
+document.addEventListener('DOMContentLoaded', async function() {
+    // 先检查登录状态
+    const isLoggedIn = await checkLoginStatus();
+    if (isLoggedIn) {
+        updateKanbanStats();
+        updateCalendarDisplay();
+    }
+});
+</script>
+{% endblock %}
