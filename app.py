@@ -68,6 +68,54 @@ def init_db():
             FOREIGN KEY (user_id) REFERENCES users (id)
         )
     ''')
+
+    # 内容分区（子分类）表 - 用户可为各看板添加自定义分类标签
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS subcategories (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER,
+            category TEXT,
+            name TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(user_id, category, name)
+        )
+    ''')
+
+    # 自定义看板表（规则-极简版本：按关键字触发）
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS custom_boards (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER,
+            name TEXT,
+            rules_json TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(user_id, name)
+        )
+    ''')
+
+    # 确保 content 表存在 sub_category 字段
+    try:
+        cursor.execute("PRAGMA table_info(content)")
+        columns = [row[1] for row in cursor.fetchall()]
+        if 'sub_category' not in columns:
+            cursor.execute('ALTER TABLE content ADD COLUMN sub_category TEXT')
+        if 'is_deleted' not in columns:
+            cursor.execute('ALTER TABLE content ADD COLUMN is_deleted BOOLEAN DEFAULT FALSE')
+        if 'deleted_at' not in columns:
+            cursor.execute('ALTER TABLE content ADD COLUMN deleted_at TIMESTAMP')
+    except sqlite3.Error as e:
+        print(f"尝试为 content 添加 sub_category 字段失败: {e}")
+
+    # 回收站表
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS recycle_bin (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER,
+            content_id INTEGER,
+            snapshot_json TEXT,
+            deleted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    ''')
     
     # 对话历史表
     cursor.execute('''
@@ -396,35 +444,60 @@ def logout():
     session.clear()
     return redirect(url_for('login'))
 
+@app.route('/recycle')
+def recycle():
+    if 'user_id' not in session:
+        return redirect(url_for('login'))
+    return render_template('recycle.html')
+
 @app.route('/config', methods=['GET', 'POST'])
 def config():
     if 'user_id' not in session:
         return redirect(url_for('login'))
     
     if request.method == 'POST':
-        data = request.get_json()
-        
-        conn = sqlite3.connect('memomate.db')
-        cursor = conn.cursor()
-        
-        cursor.execute('''
-            UPDATE config SET 
-            api_provider = ?, api_key = ?, text_model = ?, image_model = ?
-            WHERE user_id = ?
-        ''', (data['api_provider'], data['api_key'], data['text_model'], 
-              data['image_model'], session['user_id']))
-        
-        if cursor.rowcount == 0:
+        try:
+            data = request.get_json()
+            if not data:
+                return jsonify({'success': False, 'error': '请求数据为空'}), 400
+            
+            # 安全获取参数，提供默认值
+            api_provider = data.get('api_provider', 'dashscope')
+            api_key = data.get('api_key', '')
+            text_model = data.get('text_model', 'qwen-plus')
+            image_model = data.get('image_model', 'wan2.2-t2i-flash')
+            
+            # 验证必需参数
+            if not api_key.strip():
+                return jsonify({'success': False, 'error': 'API密钥不能为空'}), 400
+            
+            conn = sqlite3.connect('memomate.db')
+            cursor = conn.cursor()
+            
             cursor.execute('''
-                INSERT INTO config (user_id, api_provider, api_key, text_model, image_model)
-                VALUES (?, ?, ?, ?, ?)
-            ''', (session['user_id'], data['api_provider'], data['api_key'], 
-                  data['text_model'], data['image_model']))
-        
-        conn.commit()
-        conn.close()
-        
-        return jsonify({'success': True})
+                UPDATE config SET 
+                api_provider = ?, api_key = ?, text_model = ?, image_model = ?
+                WHERE user_id = ?
+            ''', (api_provider, api_key, text_model, image_model, session['user_id']))
+            
+            if cursor.rowcount == 0:
+                cursor.execute('''
+                    INSERT INTO config (user_id, api_provider, api_key, text_model, image_model)
+                    VALUES (?, ?, ?, ?, ?)
+                ''', (session['user_id'], api_provider, api_key, text_model, image_model))
+            
+            conn.commit()
+            conn.close()
+            
+            print(f"用户 {session['user_id']} 配置保存成功")
+            return jsonify({'success': True})
+            
+        except sqlite3.Error as e:
+            print(f"数据库错误: {e}")
+            return jsonify({'success': False, 'error': '数据库操作失败'}), 500
+        except Exception as e:
+            print(f"配置保存异常: {e}")
+            return jsonify({'success': False, 'error': '配置保存失败'}), 500
     
     config_data = get_user_config(session['user_id'])
     return render_template('config.html', config=config_data)
@@ -436,34 +509,93 @@ def chat():
     
     data = request.get_json()
     message = data.get('message', '')
+    forced_category = data.get('category')  # 可选：前端强制分类
+    forced_sub_category = data.get('sub_category')  # 可选：前端指定子分类
     
     # 获取用户配置
     config = get_user_config(session['user_id'])
     
-    # AI分类
+    # AI分类或强制分类
     classification = classify_content(message, config)
+    valid_categories = {
+        'calendar', 'todo', 'inspiration', 'links', 'images', 'files', 'password', 'default', 'custom'
+    }
+    if forced_category in valid_categories:
+        classification['category'] = forced_category
+
+    # 简单自定义看板规则：若命中关键字，则归入 custom 看板，并以看板名称作为子分类
+    try:
+        conn_rules = sqlite3.connect('memomate.db')
+        rule_cur = conn_rules.cursor()
+        rule_cur.execute('SELECT name, rules_json FROM custom_boards WHERE user_id = ?', (session['user_id'],))
+        rows = rule_cur.fetchall()
+        conn_rules.close()
+
+        for name, rules_json in rows:
+            try:
+                rules = json.loads(rules_json) if rules_json else {}
+            except json.JSONDecodeError:
+                rules = {}
+            keywords = rules.get('keywords', []) if isinstance(rules, dict) else []
+            if any(kw and kw in message for kw in keywords):
+                classification['category'] = 'custom'
+                forced_sub_category = name
+                break
+    except Exception as e:
+        print(f"自定义看板规则匹配失败: {e}")
     
     # 保存内容
     conn = sqlite3.connect('memomate.db')
     cursor = conn.cursor()
     
     # 构建插入SQL
+    is_encrypted = True if classification.get('category') == 'password' else False
     cursor.execute('''
         INSERT INTO content (
-            user_id, title, content, content_type, category, tags, 
-            due_date, due_time, priority
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            user_id, title, content, content_type, category, tags,
+            due_date, due_time, priority, is_encrypted, sub_category
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ''', (
-        session['user_id'], 
+        session['user_id'],
         classification.get('title', message[:20]),
-        message, 
+        message,
         'text',
-        classification['category'], 
+        classification['category'],
         json.dumps(classification.get('tags', [])),
         classification.get('due_date'),
         classification.get('due_time'),
-        classification.get('priority', 1)
+        classification.get('priority', 1),
+        1 if is_encrypted else 0,
+        forced_sub_category
     ))
+
+    content_id = cursor.lastrowid
+
+    # 如果是待办或日历类型，双存一份到对方看板
+    duplicate_category = None
+    if classification.get('category') == 'todo':
+        duplicate_category = 'calendar'
+    elif classification.get('category') == 'calendar':
+        duplicate_category = 'todo'
+    if duplicate_category:
+        cursor.execute('''
+            INSERT INTO content (
+                user_id, title, content, content_type, category, tags,
+                due_date, due_time, priority, is_encrypted, sub_category
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ''', (
+            session['user_id'],
+            classification.get('title', message[:20]),
+            message,
+            'text',
+            duplicate_category,
+            json.dumps(classification.get('tags', [])),
+            classification.get('due_date'),
+            classification.get('due_time'),
+            classification.get('priority', 1),
+            0,
+            None
+        ))
     
     # 生成友好的回复消息
     category_names = {
@@ -496,6 +628,11 @@ def chat():
             due_text += f" {classification['due_time']}"
         response_parts.append(f"📅 截止时间：{due_text}")
     
+    # 根据双存情况调整提示
+    if classification.get('category') == 'todo':
+        response_parts.append('📌 已同步到【日历】')
+    elif classification.get('category') == 'calendar':
+        response_parts.append('📌 已同步到【待办事项】')
     response_text = '\n'.join(response_parts)
     
     # 保存对话历史
@@ -509,7 +646,8 @@ def chat():
     
     return jsonify({
         'response': response_text,
-        'classification': classification
+        'classification': classification,
+        'content_id': content_id
     })
 
 @app.route('/kanban')
@@ -524,7 +662,7 @@ def kanban():
     cursor.execute('''
         SELECT category, COUNT(*) as count 
         FROM content 
-        WHERE user_id = ? 
+        WHERE user_id = ? AND (is_deleted IS NULL OR is_deleted = 0)
         GROUP BY category
     ''', (session['user_id'],))
     
@@ -532,7 +670,7 @@ def kanban():
     
     cursor.execute('''
         SELECT * FROM content 
-        WHERE user_id = ? 
+        WHERE user_id = ? AND (is_deleted IS NULL OR is_deleted = 0)
         ORDER BY created_at DESC 
         LIMIT 50
     ''', (session['user_id'],))
@@ -547,36 +685,120 @@ def get_content_by_category(category):
     if 'user_id' not in session:
         return jsonify({'error': '未登录'}), 401
     
-    conn = sqlite3.connect('memomate.db')
-    cursor = conn.cursor()
-    
-    cursor.execute('''
-        SELECT * FROM content 
-        WHERE user_id = ? AND category = ?
-        ORDER BY created_at DESC
-    ''', (session['user_id'], category))
-    
-    content = cursor.fetchall()
-    conn.close()
+    try:
+        conn = sqlite3.connect('memomate.db')
+        cursor = conn.cursor()
+        
+        sub_category = request.args.get('sub_category', None)
+        if sub_category is None or sub_category == '':
+            cursor.execute('''
+                SELECT * FROM content 
+                WHERE user_id = ? AND category = ? AND (sub_category IS NULL OR sub_category = '') AND (is_deleted IS NULL OR is_deleted = 0)
+                ORDER BY created_at DESC
+            ''', (session['user_id'], category))
+        else:
+            cursor.execute('''
+                SELECT * FROM content 
+                WHERE user_id = ? AND category = ? AND sub_category = ? AND (is_deleted IS NULL OR is_deleted = 0)
+                ORDER BY created_at DESC
+            ''', (session['user_id'], category, sub_category))
+        
+        content = cursor.fetchall()
+        conn.close()
+        
+        print(f"为用户 {session['user_id']} 加载类别 '{category}' 的内容，共 {len(content)} 条记录")
+        
+    except sqlite3.Error as e:
+        print(f"数据库查询错误: {e}")
+        return jsonify({'error': '数据库查询失败'}), 500
     
     # 转换为字典格式
     content_list = []
     for item in content:
-        content_list.append({
-            'id': item[0],
-            'title': item[2] if item[2] else item[3][:20],  # title或content前20字符
-            'content': item[3],
-            'content_type': item[4],
-            'category': item[5],
-            'tags': json.loads(item[6]) if item[6] else [],
-            'priority': item[14] if len(item) > 14 else 1,  # 修正索引
-            'due_date': item[12] if len(item) > 12 else None,  # 修正索引
-            'due_time': item[13] if len(item) > 13 else None,  # 修正索引
-            'is_completed': bool(item[15]) if len(item) > 15 else False,  # 修正索引
-            'created_at': item[10] if len(item) > 10 else None  # 修正索引
-        })
+        try:
+            tags = []
+            if item[6]:
+                try:
+                    tags = json.loads(item[6])
+                except json.JSONDecodeError:
+                    tags = []
+            
+            content_list.append({
+                'id': item[0],
+                'title': item[2] if item[2] else (item[3][:20] if item[3] else '无标题'),
+                'content': item[3] or '',
+                'content_type': item[4] or 'text',
+                'category': item[5] or 'default',
+                'tags': tags,
+                'priority': item[7] if item[7] is not None else 1,
+                'due_date': item[8],
+                'due_time': item[9],
+                'is_completed': bool(item[10]) if item[10] is not None else False,
+                'file_path': item[11] or '',
+                'created_at': item[14],
+                'sub_category': item[16] if len(item) > 16 else ''
+            })
+        except (IndexError, TypeError) as e:
+            print(f"处理内容项时出错: {e}, item: {item}")
+            # 跳过有问题的记录，避免整个API失败
+            continue
     
     return jsonify(content_list)
+
+@app.route('/api/subcategories')
+def get_subcategories():
+    if 'user_id' not in session:
+        return jsonify({'error': '未登录'}), 401
+    category = request.args.get('category', '')
+    conn = sqlite3.connect('memomate.db')
+    cursor = conn.cursor()
+    cursor.execute('SELECT name FROM subcategories WHERE user_id = ? AND category = ? ORDER BY name ASC', (session['user_id'], category))
+    rows = cursor.fetchall()
+    conn.close()
+    return jsonify({'subcategories': [r[0] for r in rows]})
+
+@app.route('/api/subcategories', methods=['POST'])
+def add_subcategory():
+    if 'user_id' not in session:
+        return jsonify({'error': '未登录'}), 401
+    data = request.get_json() or {}
+    category = data.get('category', '')
+    name = (data.get('name') or '').strip()
+    if not category or not name:
+        return jsonify({'error': '参数不完整'}), 400
+    conn = sqlite3.connect('memomate.db')
+    cursor = conn.cursor()
+    try:
+        cursor.execute('INSERT OR IGNORE INTO subcategories (user_id, category, name) VALUES (?, ?, ?)', (session['user_id'], category, name))
+        conn.commit()
+        conn.close()
+        return jsonify({'success': True})
+    except sqlite3.Error as e:
+        conn.close()
+        return jsonify({'error': f'数据库错误: {e}'}), 500
+
+@app.route('/api/content/set_subcategory', methods=['POST'])
+def set_content_subcategory():
+    if 'user_id' not in session:
+        return jsonify({'error': '未登录'}), 401
+    data = request.get_json() or {}
+    content_id = data.get('id')
+    sub_category = (data.get('sub_category') or '').strip()
+    if not content_id:
+        return jsonify({'error': '缺少内容ID'}), 400
+    conn = sqlite3.connect('memomate.db')
+    cursor = conn.cursor()
+    cursor.execute('''
+        UPDATE content SET sub_category = ?, updated_at = CURRENT_TIMESTAMP
+        WHERE id = ? AND user_id = ?
+    ''', (sub_category, content_id, session['user_id']))
+    if cursor.rowcount > 0:
+        conn.commit()
+        conn.close()
+        return jsonify({'success': True})
+    else:
+        conn.close()
+        return jsonify({'error': '更新失败'}), 400
 
 @app.route('/api/stats')
 def get_stats():
@@ -589,14 +811,14 @@ def get_stats():
     cursor.execute('''
         SELECT category, COUNT(*) as count 
         FROM content 
-        WHERE user_id = ? 
+        WHERE user_id = ? AND (is_deleted IS NULL OR is_deleted = 0)
         GROUP BY category
     ''', (session['user_id'],))
     
     stats = dict(cursor.fetchall())
     
     # 计算总数
-    cursor.execute('SELECT COUNT(*) FROM content WHERE user_id = ?', (session['user_id'],))
+    cursor.execute('SELECT COUNT(*) FROM content WHERE user_id = ? AND (is_deleted IS NULL OR is_deleted = 0)', (session['user_id'],))
     total = cursor.fetchone()[0]
     
     conn.close()
@@ -627,14 +849,21 @@ def upload_files():
         
         file.save(file_path)
         
-        # 根据文件类型自动分类
+        # 根据文件类型自动分类（优先后缀，其次 MIME）
         file_ext = filename.lower().split('.')[-1]
-        if file_ext in ['jpg', 'jpeg', 'png', 'gif', 'bmp']:
+        if file_ext in ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp', 'heic', 'heif', 'tif', 'tiff', 'svg', 'jfif', 'avif', 'ico']:
             category = 'images'
-        elif file_ext in ['pdf', 'doc', 'docx', 'txt', 'rtf']:
+        elif file_ext in ['pdf', 'doc', 'docx', 'txt', 'rtf', 'xls', 'xlsx', 'ppt', 'pptx', 'zip', 'rar', '7z']:
             category = 'files'
         else:
             category = 'files'
+
+        # 如果后缀无法判断，但 MIME 为图片，则归为相册
+        try:
+            if hasattr(file, 'mimetype') and str(file.mimetype).startswith('image/'):
+                category = 'images'
+        except Exception:
+            pass
         
         # 保存文件信息到数据库
         conn = sqlite3.connect('memomate.db')
@@ -674,7 +903,7 @@ def search_content():
     
     sql = '''
         SELECT * FROM content 
-        WHERE user_id = ? AND (title LIKE ? OR content LIKE ?)
+        WHERE user_id = ? AND (is_deleted IS NULL OR is_deleted = 0) AND (title LIKE ? OR content LIKE ?)
     '''
     params = [session['user_id'], f'%{query}%', f'%{query}%']
     
@@ -688,20 +917,148 @@ def search_content():
     content = cursor.fetchall()
     conn.close()
     
-    # 转换为字典格式
+    # 转换为字典格式  
     content_list = []
     for item in content:
-        content_list.append({
-            'id': item[0],
-            'title': item[2],
-            'content': item[3],
-            'content_type': item[4],
-            'category': item[5],
-            'tags': json.loads(item[6]) if item[6] else [],
-            'created_at': item[9]
-        })
+        try:
+            # 安全获取tags
+            tags = []
+            if item[6]:
+                try:
+                    tags = json.loads(item[6]) if item[6] != '[]' else []
+                except json.JSONDecodeError:
+                    tags = []
+            
+            content_list.append({
+                'id': item[0],
+                'title': item[2] if item[2] else (item[3][:20] if item[3] else '无标题'),
+                'content': item[3] or '',
+                'content_type': item[4] or 'text',
+                'category': item[5] or 'default',
+                'tags': tags,
+                'created_at': item[10]  # 修正索引，created_at在第10位
+            })
+        except (IndexError, TypeError) as e:
+            print(f"处理搜索结果时出错: {e}, item: {item}")
+            continue
     
     return jsonify(content_list)
+
+@app.route('/api/content/delete', methods=['POST'])
+def soft_delete_content():
+    if 'user_id' not in session:
+        return jsonify({'error': '未登录'}), 401
+    data = request.get_json() or {}
+    content_id = data.get('id')
+    if not content_id:
+        return jsonify({'error': '缺少内容ID'}), 400
+    conn = sqlite3.connect('memomate.db')
+    cursor = conn.cursor()
+    # 读取原始内容
+    cursor.execute('SELECT * FROM content WHERE id = ? AND user_id = ?', (content_id, session['user_id']))
+    row = cursor.fetchone()
+    if not row:
+        conn.close()
+        return jsonify({'error': '内容不存在'}), 404
+    # 标记删除
+    cursor.execute('''
+        UPDATE content SET is_deleted = 1, deleted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+        WHERE id = ? AND user_id = ?
+    ''', (content_id, session['user_id']))
+    # 备份快照
+    try:
+        colnames = [d[1] for d in sqlite3.connect('memomate.db').execute('PRAGMA table_info(content)')]
+    except Exception:
+        colnames = []
+    snapshot = {}
+    try:
+        for i, col in enumerate(colnames):
+            if i < len(row):
+                snapshot[col] = row[i]
+    except Exception:
+        snapshot = {}
+    cursor.execute('INSERT INTO recycle_bin (user_id, content_id, snapshot_json) VALUES (?, ?, ?)', (session['user_id'], content_id, json.dumps(snapshot, ensure_ascii=False)))
+    conn.commit()
+    conn.close()
+    return jsonify({'success': True})
+
+@app.route('/api/recycle_bin')
+def list_recycle_bin():
+    if 'user_id' not in session:
+        return jsonify({'error': '未登录'}), 401
+    conn = sqlite3.connect('memomate.db')
+    cursor = conn.cursor()
+    cursor.execute('SELECT id, content_id, snapshot_json, deleted_at FROM recycle_bin WHERE user_id = ? ORDER BY deleted_at DESC', (session['user_id'],))
+    rows = cursor.fetchall()
+    conn.close()
+    items = []
+    for rid, cid, snap, dt in rows:
+        try:
+            snap_obj = json.loads(snap) if snap else {}
+        except json.JSONDecodeError:
+            snap_obj = {}
+        items.append({'id': rid, 'content_id': cid, 'snapshot': snap_obj, 'deleted_at': dt})
+    return jsonify({'items': items})
+
+@app.route('/api/recycle_bin/clear', methods=['POST'])
+def clear_recycle_bin():
+    if 'user_id' not in session:
+        return jsonify({'error': '未登录'}), 401
+    conn = sqlite3.connect('memomate.db')
+    cursor = conn.cursor()
+    # 永久删除对应内容并清空回收站
+    cursor.execute('DELETE FROM content WHERE user_id = ? AND (is_deleted = 1)', (session['user_id'],))
+    cursor.execute('DELETE FROM recycle_bin WHERE user_id = ?', (session['user_id'],))
+    conn.commit()
+    conn.close()
+    return jsonify({'success': True})
+
+@app.route('/api/recycle_bin/restore_all', methods=['POST'])
+def restore_all_recycle_bin():
+    if 'user_id' not in session:
+        return jsonify({'error': '未登录'}), 401
+    conn = sqlite3.connect('memomate.db')
+    cursor = conn.cursor()
+    cursor.execute('UPDATE content SET is_deleted = 0, deleted_at = NULL, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND (is_deleted = 1)', (session['user_id'],))
+    cursor.execute('DELETE FROM recycle_bin WHERE user_id = ?', (session['user_id'],))
+    conn.commit()
+    conn.close()
+    return jsonify({'success': True})
+
+@app.route('/api/recycle_bin/restore', methods=['POST'])
+def restore_selected():
+    if 'user_id' not in session:
+        return jsonify({'error': '未登录'}), 401
+    data = request.get_json() or {}
+    content_ids = data.get('content_ids', [])
+    if not isinstance(content_ids, list) or len(content_ids) == 0:
+        return jsonify({'error': '缺少选择项'}), 400
+    placeholders = ','.join(['?'] * len(content_ids))
+    params = content_ids + [session['user_id']]
+    conn = sqlite3.connect('memomate.db')
+    cursor = conn.cursor()
+    cursor.execute(f'UPDATE content SET is_deleted = 0, deleted_at = NULL, updated_at = CURRENT_TIMESTAMP WHERE id IN ({placeholders}) AND user_id = ?', params)
+    cursor.execute(f'DELETE FROM recycle_bin WHERE content_id IN ({placeholders}) AND user_id = ?', params)
+    conn.commit()
+    conn.close()
+    return jsonify({'success': True})
+
+@app.route('/api/recycle_bin/delete', methods=['POST'])
+def delete_selected_permanently():
+    if 'user_id' not in session:
+        return jsonify({'error': '未登录'}), 401
+    data = request.get_json() or {}
+    content_ids = data.get('content_ids', [])
+    if not isinstance(content_ids, list) or len(content_ids) == 0:
+        return jsonify({'error': '缺少选择项'}), 400
+    placeholders = ','.join(['?'] * len(content_ids))
+    conn = sqlite3.connect('memomate.db')
+    cursor = conn.cursor()
+    cursor.execute(f'DELETE FROM content WHERE id IN ({placeholders}) AND user_id = ?', content_ids + [session['user_id']])
+    cursor.execute(f'DELETE FROM recycle_bin WHERE content_id IN ({placeholders}) AND user_id = ?', content_ids + [session['user_id']])
+    conn.commit()
+    conn.close()
+    return jsonify({'success': True})
 
 @app.route('/api/conversations')
 def get_conversations():

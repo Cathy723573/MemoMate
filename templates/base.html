@@ -134,6 +134,10 @@
                             <i class="fas fa-th-large mr-0 md:mr-2"></i>
                             <span class="hidden md:inline">看板</span>
                         </a>
+                        <a href="/recycle" class="nav-tab {% if request.endpoint == 'recycle' %}active{% endif %}" data-page="recycle">
+                            <i class="fas fa-trash-restore-alt mr-0 md:mr-2"></i>
+                            <span class="hidden md:inline">回收站</span>
+                        </a>
                         <a href="/config" class="nav-tab {% if request.endpoint == 'config' %}active{% endif %}" data-page="config">
                             <i class="fas fa-cog mr-0 md:mr-2"></i>
                             <span class="hidden md:inline">设置</span>

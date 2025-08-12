@@ -196,9 +196,25 @@ document.getElementById('config-form').addEventListener('submit', async function
         
         if (response.success) {
             showToast('配置保存成功');
+        } else {
+            showToast(response.error || '配置保存失败', 'error');
         }
     } catch (error) {
-        showToast('配置保存失败', 'error');
+        console.error('配置保存错误:', error);
+        let errorMessage = '配置保存失败';
+        
+        // 尝试从错误中提取更具体的信息
+        if (error.message) {
+            if (error.message.includes('400')) {
+                errorMessage = '请检查输入的配置信息';
+            } else if (error.message.includes('500')) {
+                errorMessage = '服务器内部错误，请稍后重试';
+            } else if (error.message.includes('401')) {
+                errorMessage = '登录已过期，请重新登录';
+            }
+        }
+        
+        showToast(errorMessage, 'error');
     }
 });
 

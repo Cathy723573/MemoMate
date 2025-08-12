@@ -469,11 +469,11 @@ async function openKanban(type) {
             title: '保密区',
             description: '加密存储敏感信息'
         },
-        'default': {
-            icon: 'fas fa-inbox',
+        'custom': {
+            icon: 'fas fa-layer-group',
             gradient: 'bg-gradient-to-r from-gray-500 to-gray-600',
-            title: '默认看板',
-            description: '未分类的内容'
+            title: '自定义看板',
+            description: '按规则汇聚的内容'
         }
     };
     
@@ -490,6 +490,9 @@ async function openKanban(type) {
     modal.classList.add('flex');
 }
 
+// 子分类状态
+let currentSubcategoryByType = {};
+
 // 加载看板内容
 async function loadKanbanContent(type) {
     const content = document.getElementById('kanban-content');
@@ -498,7 +501,17 @@ async function loadKanbanContent(type) {
     console.log(`Loading kanban content for type: ${type}`);
     
     try {
-        const response = await apiRequest(`/api/content/${type}`);
+        // 渲染子分类标签（除日历）
+        if (type !== 'calendar') {
+            await renderSubcategoryTabs(type);
+        } else {
+            const tabs = document.getElementById('subcategory-tabs');
+            if (tabs) tabs.remove();
+        }
+
+        const subc = currentSubcategoryByType[type] || '';
+        const qs = subc ? `?sub_category=${encodeURIComponent(subc)}` : '';
+        const response = await apiRequest(`/api/content/${type}${qs}`);
         console.log(`Received response for ${type}:`, response);
         
         totalItems.textContent = response.length;
@@ -532,9 +545,15 @@ async function loadKanbanContent(type) {
                     break;
                 case 'todo':
                     typeIcon = '<i class="fas fa-tasks text-blue-500 mr-2"></i>';
-                    typeSpecific = item.is_completed ? 
-                        `<div class="mb-2"><span class="bg-green-100 text-green-800 px-2 py-1 rounded-full text-xs"><i class="fas fa-check mr-1"></i>已完成</span></div>` : 
-                        `<div class="mb-2"><span class="bg-yellow-100 text-yellow-800 px-2 py-1 rounded-full text-xs"><i class="fas fa-clock mr-1"></i>待完成</span></div>`;
+                    const countdown = computeCountdown(item.due_date, item.due_time);
+                    typeSpecific = `
+                        <div class="mb-2 flex items-center space-x-2">
+                            ${item.is_completed ? 
+                                `<span class=\"bg-green-100 text-green-800 px-2 py-1 rounded-full text-xs\"><i class=\"fas fa-check mr-1\"></i>已完成</span>` : 
+                                `<span class=\"bg-yellow-100 text-yellow-800 px-2 py-1 rounded-full text-xs\"><i class=\"fas fa-clock mr-1\"></i>待完成</span>`}
+                            ${countdown ? `<span class=\"text-xs text-red-600\" data-countdown-ts=\"${escapeHtml(item.due_date || '')} ${escapeHtml(item.due_time || '')}\">${countdown}</span>` : ''}
+                        </div>
+                    `;
                     break;
                 case 'inspiration':
                     typeIcon = '<i class="fas fa-sticky-note text-yellow-500 mr-2"></i>';
@@ -550,9 +569,30 @@ async function loadKanbanContent(type) {
                     break;
                 case 'images':
                     typeIcon = '<i class="fas fa-images text-pink-500 mr-2"></i>';
+                    if (item.content_type === 'file' && item.file_path) {
+                        const thumbUrl = '/' + item.file_path.replace(/^\/?/, '');
+                        typeSpecific = `
+                            <div class="mt-2">
+                                <img src="${thumbUrl}" alt="${item.title || ''}" 
+                                     class="w-full max-h-60 object-cover rounded-lg cursor-pointer"
+                                     onclick="openImagePreview('${thumbUrl}')" />
+                            </div>
+                        `;
+                    }
                     break;
                 case 'files':
                     typeIcon = '<i class="fas fa-folder text-indigo-500 mr-2"></i>';
+                    // 兼容历史：如果文件其实是图片，也展示缩略图
+                    if (item.file_path && isImagePath(item.file_path)) {
+                        const thumbUrl = '/' + item.file_path.replace(/^\/?/, '');
+                        typeSpecific = `
+                            <div class="mt-2">
+                                <img src="${thumbUrl}" alt="${item.title || ''}" 
+                                     class="w-full max-h-60 object-cover rounded-lg cursor-pointer"
+                                     onclick="openImagePreview('${thumbUrl}')" />
+                            </div>
+                        `;
+                    }
                     break;
                 case 'password':
                     typeIcon = '<i class="fas fa-lock text-red-500 mr-2"></i>';
@@ -588,14 +628,27 @@ async function loadKanbanContent(type) {
     } catch (error) {
         console.error('Failed to load kanban content:', error);
         let errorMessage = '请稍后重试';
+        let debugInfo = '';
         
-        // 检查是否是登录问题
-        if (error.message && error.message.includes('401')) {
-            errorMessage = '请先登录后再查看内容';
-        } else if (error.message && error.message.includes('404')) {
-            errorMessage = '内容不存在或已被删除';
-        } else if (error.message && error.message.includes('500')) {
-            errorMessage = '服务器错误，请联系管理员';
+        // 更详细的错误分析
+        if (error.message) {
+            if (error.message.includes('401')) {
+                errorMessage = '登录已过期，请重新登录';
+                setTimeout(() => {
+                    window.location.href = '/login';
+                }, 3000);
+            } else if (error.message.includes('404')) {
+                errorMessage = '看板内容不存在';
+            } else if (error.message.includes('500')) {
+                errorMessage = '服务器内部错误，请稍后重试';
+            } else if (error.message.includes('NetworkError') || error.message.includes('fetch')) {
+                errorMessage = '网络连接错误，请检查网络后重试';
+            }
+            
+            // 在调试模式下显示详细错误信息
+            if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+                debugInfo = `<small class="text-xs text-gray-400 mt-2 block">调试信息: ${error.message}</small>`;
+            }
         }
         
         content.innerHTML = `
@@ -603,11 +656,15 @@ async function loadKanbanContent(type) {
                 <i class="fas fa-exclamation-triangle text-6xl text-red-400 mb-4"></i>
                 <h3 class="text-lg font-semibold text-red-600 mb-2">加载失败</h3>
                 <p class="text-text-secondary">${errorMessage}</p>
+                ${debugInfo}
                 <button onclick="loadKanbanContent('${type}')" class="mt-4 px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary-dark transition-colors">
                     <i class="fas fa-redo mr-2"></i>重试
                 </button>
             </div>
         `;
+        
+        // 显示Toast通知
+        showToast('看板加载失败: ' + errorMessage, 'error');
     }
 }
 
@@ -647,15 +704,25 @@ function editItem(id) {
     showToast('编辑功能开发中...');
 }
 
-// 删除项目
+// 删除项目 -> 回收站
 async function deleteItem(id) {
-    if (confirm('确定要删除这个项目吗？')) {
-        showToast('删除功能开发中...');
+    if (!confirm('确定要删除这个项目吗？删除后可在回收站恢复或清空。')) return;
+    try {
+        await apiRequest('/api/content/delete', { method: 'POST', body: JSON.stringify({ id }) });
+        showToast('已移动到回收站');
+        if (currentKanban) {
+            await loadKanbanContent(currentKanban);
+            await updateKanbanStats();
+        }
+    } catch (e) {
+        console.error(e);
+        showToast('删除失败', 'error');
     }
 }
 
 // 格式化日期
 function formatDate(dateString) {
+    if (!dateString) return '无日期';
     const date = new Date(dateString);
     return date.toLocaleDateString('zh-CN', {
         year: 'numeric',
@@ -664,6 +731,42 @@ function formatDate(dateString) {
         hour: '2-digit',
         minute: '2-digit'
     });
+}
+
+// 图片预览弹窗
+function openImagePreview(src) {
+    let modal = document.getElementById('image-preview-modal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'image-preview-modal';
+        modal.className = 'fixed inset-0 bg-black/70 backdrop-blur-sm hidden items-center justify-center z-50';
+        modal.innerHTML = `
+            <div class="max-w-5xl w-full px-4">
+                <div class="bg-white rounded-2xl shadow-soft overflow-hidden">
+                    <div class="flex justify-end p-2">
+                        <button onclick="closeImagePreview()" class="text-text-secondary hover:text-text-primary p-2">
+                            <i class="fas fa-times"></i>
+                        </button>
+                    </div>
+                    <div class="p-4 pt-0">
+                        <img id="image-preview-img" src="" alt="预览" class="w-full max-h-[75vh] object-contain rounded-lg" />
+                    </div>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(modal);
+    }
+    const img = document.getElementById('image-preview-img');
+    img.src = src;
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+}
+
+function closeImagePreview() {
+    const modal = document.getElementById('image-preview-modal');
+    if (!modal) return;
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
 }
 
 // 更新看板统计
@@ -718,18 +821,18 @@ function updateCalendarDisplay() {
     const content = document.getElementById('calendar-content');
     
     if (currentCalendarView === 'day') {
-        title.textContent = formatDate(currentCalendarDate, 'day');
+        title.textContent = formatCalendarDate(currentCalendarDate, 'day');
         content.innerHTML = generateDayView();
     } else if (currentCalendarView === 'week') {
-        title.textContent = formatDate(currentCalendarDate, 'week');
+        title.textContent = formatCalendarDate(currentCalendarDate, 'week');
         content.innerHTML = generateWeekView();
     } else if (currentCalendarView === 'month') {
-        title.textContent = formatDate(currentCalendarDate, 'month');
+        title.textContent = formatCalendarDate(currentCalendarDate, 'month');
         content.innerHTML = generateMonthView();
     }
 }
 
-function formatDate(date, view) {
+function formatCalendarDate(date, view) {
     const year = date.getFullYear();
     const month = date.getMonth() + 1;
     const day = date.getDate();
@@ -924,6 +1027,86 @@ function addQuickEvent() {
     // 重新渲染日历
     updateCalendarDisplay();
 }
+
+// 子分类标签渲染与交互
+async function renderSubcategoryTabs(type) {
+    // 容器不存在则创建
+    let tabs = document.getElementById('subcategory-tabs');
+    if (!tabs) {
+        tabs = document.createElement('div');
+        tabs.id = 'subcategory-tabs';
+        tabs.className = 'mb-4 flex items-center flex-wrap gap-2';
+        const content = document.getElementById('kanban-content');
+        content.parentElement.insertBefore(tabs, content);
+    }
+    const resp = await apiRequest(`/api/subcategories?category=${type}`);
+    const list = resp.subcategories || [];
+    const current = currentSubcategoryByType[type] || '';
+    let html = '';
+    const btn = (name, active) => `
+        <button class="px-3 py-1 rounded-full text-sm border ${active ? 'bg-primary text-white border-primary' : 'bg-white text-text-secondary border-border-light hover:bg-gray-50'}" onclick="selectSubcategory('${type}', ${name ? `'${name.replace(/'/g, "\\'")}'` : 'null'})">${name || '默认'}</button>
+    `;
+    html += btn('', current === '');
+    list.forEach(n => { html += btn(n, current === n); });
+    html += `<button class="px-3 py-1 rounded-full text-sm border border-dashed border-border-light text-text-secondary hover:bg-gray-50" onclick="addSubcategoryPrompt('${type}')"><i class=\"fas fa-plus mr-1\"></i>新分类</button>`;
+    tabs.innerHTML = html;
+}
+
+function selectSubcategory(type, name) {
+    currentSubcategoryByType[type] = name || '';
+    loadKanbanContent(type);
+}
+
+async function addSubcategoryPrompt(type) {
+    const name = prompt('请输入新分类名称：');
+    if (!name) return;
+    try {
+        await apiRequest('/api/subcategories', { method: 'POST', body: JSON.stringify({ category: type, name }) });
+        currentSubcategoryByType[type] = name;
+        await loadKanbanContent(type);
+    } catch (e) {
+        console.error(e);
+    }
+}
+
+// 倒计时工具
+function computeCountdown(dueDate, dueTime) {
+    if (!dueDate) return '';
+    const target = new Date(`${dueDate} ${dueTime || '23:59'}`.replace(/-/g, '/'));
+    const now = new Date();
+    const ms = target - now;
+    if (isNaN(ms)) return '';
+    const sign = ms >= 0 ? '' : '-';
+    const abs = Math.abs(ms);
+    const d = Math.floor(abs / (24*60*60*1000));
+    const h = Math.floor((abs % (24*60*60*1000)) / (60*60*1000));
+    const m = Math.floor((abs % (60*60*1000)) / (60*1000));
+    return `${sign}${d}天 ${h}时 ${m}分`;
+}
+
+function escapeHtml(str){
+    return (str || '').replace(/[&<>"] /g, function(c){
+        return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',' ':' ' }[c] || c;
+    });
+}
+
+function isImagePath(path) {
+    if (!path) return false;
+    const lower = path.toLowerCase();
+    return ['.jpg','.jpeg','.png','.gif','.bmp','.webp','.heic','.heif','.tif','.tiff','.svg','.jfif','.avif','.ico']
+        .some(ext => lower.endsWith(ext));
+}
+
+setInterval(() => {
+    document.querySelectorAll('[data-countdown-ts]').forEach(el => {
+        const txt = el.getAttribute('data-countdown-ts') || '';
+        const parts = txt.trim().split(' ');
+        const dueDate = parts[0] || '';
+        const dueTime = parts[1] || '';
+        const val = computeCountdown(dueDate, dueTime);
+        if (val) el.textContent = val;
+    });
+}, 60000);
 
 // 检查登录状态
 async function checkLoginStatus() {

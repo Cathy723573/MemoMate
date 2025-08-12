@@ -45,9 +45,14 @@
                                    id="chat-input" 
                                    placeholder="输入任何信息，我会智能分类并保存..."
                                    class="w-full px-4 py-3 pr-24 border border-border-light rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
-                                   onkeypress="handleEnter(event)">
+                                   onkeypress="handleEnter(event)"
+                                   onpaste="handlePaste(event)"
+                                   ondrop="handleDrop(event)" ondragover="handleDragOver(event)">
                             <div class="absolute right-2 top-2 flex space-x-1">
-                                <button onclick="uploadFile()" class="p-2 text-text-secondary hover:text-primary transition-colors" title="上传文件">
+                                <button onclick="openImagePicker()" class="p-2 text-text-secondary hover:text-primary transition-colors" title="上传图片">
+                                    <i class="fas fa-image"></i>
+                                </button>
+                                <button onclick="openFilePicker()" class="p-2 text-text-secondary hover:text-primary transition-colors" title="上传附件">
                                     <i class="fas fa-paperclip"></i>
                                 </button>
                                 <button onclick="sendMessage()" class="p-2 bg-gradient-primary text-white rounded-lg hover:shadow-hover transition-all" title="发送">
@@ -57,6 +62,7 @@
                         </div>
                     </div>
                     <input type="file" id="file-input" multiple class="hidden" onchange="handleFileUpload(event)">
+                    <input type="file" id="image-input" accept="image/*" multiple class="hidden" onchange="handleImageUpload(event)">
                 </div>
             </div>
         </div>
@@ -116,31 +122,26 @@
     </div>
 </div>
 
-<!-- 文件上传预览模态框 -->
+<!-- 附件上传预览（仅文件） -->
 <div id="file-preview-modal" class="fixed inset-0 bg-black/50 backdrop-blur-sm hidden items-center justify-center z-50">
     <div class="bg-white rounded-2xl shadow-soft p-6 max-w-2xl w-full mx-4">
         <div class="flex justify-between items-center mb-4">
-            <h3 class="text-lg font-semibold">文件预览</h3>
+            <h3 class="text-lg font-semibold">附件预览</h3>
             <button onclick="closeFilePreview()" class="text-text-secondary hover:text-text-primary">
                 <i class="fas fa-times"></i>
             </button>
         </div>
-        <div id="file-preview-content" class="mb-4">
-            <!-- 文件预览内容 -->
-        </div>
+        <div id="file-preview-list" class="space-y-2 mb-4"></div>
         <div class="flex justify-end space-x-4">
-            <button onclick="closeFilePreview()" class="px-4 py-2 text-text-secondary border border-border-light rounded-lg hover:bg-gray-50">
-                取消
-            </button>
-            <button onclick="confirmUpload()" class="px-4 py-2 bg-gradient-primary text-white rounded-lg hover:shadow-hover">
-                确认上传
-            </button>
+            <button onclick="closeFilePreview()" class="px-4 py-2 text-text-secondary border border-border-light rounded-lg hover:bg-gray-50">取消</button>
+            <button onclick="confirmUpload()" class="px-4 py-2 bg-gradient-primary text-white rounded-lg hover:shadow-hover">确认上传</button>
         </div>
     </div>
 </div>
 
 <script>
 let currentFiles = [];
+let selectedQuickCategory = null;
 let currentPage = 0;
 let isLoading = false;
 let hasMoreHistory = true;
@@ -163,9 +164,15 @@ async function sendMessage() {
     const thinkingId = addMessage('正在思考...', 'ai', true);
     
     try {
+        const payload = { message };
+        if (selectedQuickCategory) payload.category = selectedQuickCategory;
+        // 如果当前看板存在子分类选择（通过本页交互设置），附带 sub_category
+        if (window.currentSubcategoryByType && selectedQuickCategory && window.currentSubcategoryByType[selectedQuickCategory]) {
+            payload.sub_category = window.currentSubcategoryByType[selectedQuickCategory];
+        }
         const response = await apiRequest('/chat', {
             method: 'POST',
-            body: JSON.stringify({ message })
+            body: JSON.stringify(payload)
         });
         
         // 移除思考状态，添加AI回复
@@ -176,6 +183,7 @@ async function sendMessage() {
         updateStats();
         
         showToast('消息已保存并分类');
+        selectedQuickCategory = null;
     } catch (error) {
         document.getElementById(thinkingId).remove();
         addMessage('抱歉，处理消息时出现错误', 'ai');
@@ -360,52 +368,158 @@ function quickAction(type) {
     const input = document.getElementById('chat-input');
     input.placeholder = prompts[type];
     input.focus();
+    selectedQuickCategory = type;
 }
 
-// 上传文件
-function uploadFile() {
-    document.getElementById('file-input').click();
-}
+// 打开上传模态
+function openFilePicker(){ document.getElementById('file-input').click(); }
+function openImagePicker(){ document.getElementById('image-input').click(); }
 
-// 处理文件上传
+// 兼容旧入口（不再使用）
 function handleFileUpload(event) {
     const files = Array.from(event.target.files);
+    if (files.length === 0) return;
     currentFiles = files;
-    
-    if (files.length > 0) {
-        showFilePreview(files);
+    const list = document.getElementById('file-preview-list');
+    if (list) {
+        list.innerHTML = '';
+        files.forEach(file => {
+            const row = document.createElement('div');
+            row.className = 'flex items-center p-3 bg-gray-50 rounded-lg';
+            let icon = 'fas fa-file';
+            if (file.type.includes('pdf')) icon = 'fas fa-file-pdf text-red-500';
+            else if (file.type.includes('word')) icon = 'fas fa-file-word text-blue-600';
+            row.innerHTML = `<i class="${icon} mr-3"></i><div class="flex-1"><div class="font-medium">${file.name}</div><div class="text-sm text-text-secondary">${(file.size/1024).toFixed(1)} KB</div></div>`;
+            list.appendChild(row);
+        });
+        const modal = document.getElementById('file-preview-modal');
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
     }
 }
 
-// 显示文件预览
-function showFilePreview(files) {
-    const modal = document.getElementById('file-preview-modal');
-    const content = document.getElementById('file-preview-content');
-    
-    content.innerHTML = '';
-    
-    files.forEach(file => {
-        const fileDiv = document.createElement('div');
-        fileDiv.className = 'flex items-center p-3 bg-gray-50 rounded-lg mb-2';
-        
-        let icon = 'fas fa-file';
-        if (file.type.startsWith('image/')) icon = 'fas fa-image text-blue-500';
-        else if (file.type.includes('pdf')) icon = 'fas fa-file-pdf text-red-500';
-        else if (file.type.includes('word')) icon = 'fas fa-file-word text-blue-600';
-        
-        fileDiv.innerHTML = `
-            <i class="${icon} mr-3"></i>
-            <div class="flex-1">
-                <div class="font-medium">${file.name}</div>
-                <div class="text-sm text-text-secondary">${(file.size / 1024).toFixed(1)} KB</div>
-            </div>
-        `;
-        
-        content.appendChild(fileDiv);
-    });
-    
-    modal.classList.remove('hidden');
-    modal.classList.add('flex');
+function handleImageUpload(event){
+    const files = Array.from(event.target.files);
+    if (files.length === 0) return;
+    currentFiles = files;
+    confirmUpload();
+}
+
+// 直接在输入框粘贴图片/文件
+function handlePaste(event){
+    const items = event.clipboardData && event.clipboardData.items;
+    if (!items) return;
+    const files = [];
+    for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        if (item.kind === 'file') {
+            const file = item.getAsFile();
+            if (file) files.push(file);
+        }
+    }
+    if (files.length > 0) {
+        event.preventDefault();
+        currentFiles = files;
+        // 区分是否全为图片，若是则直接上传；否则预览
+        const allImages = currentFiles.every(f => f.type && f.type.startsWith('image/'));
+        if (allImages) {
+            confirmUpload();
+        } else {
+            const list = document.getElementById('file-preview-list');
+            if (list) {
+                list.innerHTML = '';
+                currentFiles.forEach(file => {
+                    const row = document.createElement('div');
+                    row.className = 'flex items-center p-3 bg-gray-50 rounded-lg';
+                    row.innerHTML = `<i class=\"fas fa-file mr-3\"></i><div class=\"flex-1\"><div class=\"font-medium\">${file.name}</div><div class=\"text-sm text-text-secondary\">${(file.size/1024).toFixed(1)} KB</div></div>`;
+                    list.appendChild(row);
+                });
+                const modal = document.getElementById('file-preview-modal');
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+            } else {
+                confirmUpload();
+            }
+        }
+    }
+}
+
+// 支持拖拽到输入框上传
+function handleDragOver(event){
+    event.preventDefault();
+}
+function handleDrop(event){
+    event.preventDefault();
+    const dt = event.dataTransfer;
+    const files = Array.from(dt.files || []);
+    if (files.length === 0) return;
+    currentFiles = files;
+    const allImages = currentFiles.every(f => f.type && f.type.startsWith('image/'));
+    if (allImages) {
+        confirmUpload();
+    } else {
+        const list = document.getElementById('file-preview-list');
+        if (list) {
+            list.innerHTML = '';
+            currentFiles.forEach(file => {
+                const row = document.createElement('div');
+                row.className = 'flex items-center p-3 bg-gray-50 rounded-lg';
+                row.innerHTML = `<i class=\"fas fa-file mr-3\"></i><div class=\"flex-1\"><div class=\"font-medium\">${file.name}</div><div class=\"text-sm text-text-secondary\">${(file.size/1024).toFixed(1)} KB</div></div>`;
+                list.appendChild(row);
+            });
+            const modal = document.getElementById('file-preview-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        } else {
+            confirmUpload();
+        }
+    }
+}
+
+function switchUploadTab(tab) {
+    const tabImg = document.getElementById('tab-image');
+    const tabFile = document.getElementById('tab-file');
+    const pImg = document.getElementById('image-upload-panel');
+    const pFile = document.getElementById('file-upload-panel');
+    if (!tabImg || !tabFile || !pImg || !pFile) return;
+    if (tab === 'image') {
+        tabImg.className = 'px-3 py-2 text-sm rounded-t-lg bg-white text-primary border border-border-light border-b-0';
+        tabFile.className = 'px-3 py-2 text-sm rounded-t-lg text-text-secondary hover:text-text-primary';
+        pImg.classList.remove('hidden');
+        pFile.classList.add('hidden');
+    } else {
+        tabFile.className = 'px-3 py-2 text-sm rounded-t-lg bg-white text-primary border border-border-light border-b-0';
+        tabImg.className = 'px-3 py-2 text-sm rounded-t-lg text-text-secondary hover:text-text-primary';
+        pFile.classList.remove('hidden');
+        pImg.classList.add('hidden');
+    }
+}
+
+function handleTabFileSelect(event, type) {
+    const files = Array.from(event.target.files || []);
+    if (files.length === 0) return;
+    currentFiles.push(...files);
+    if (type === 'image') {
+        const list = document.getElementById('image-preview-list');
+        files.forEach(file => {
+            const url = URL.createObjectURL(file);
+            const img = document.createElement('img');
+            img.src = url;
+            img.className = 'w-full h-32 object-cover rounded-lg';
+            list.appendChild(img);
+        });
+    } else {
+        const list = document.getElementById('file-preview-list');
+        files.forEach(file => {
+            const row = document.createElement('div');
+            row.className = 'flex items-center p-3 bg-gray-50 rounded-lg';
+            let icon = 'fas fa-file';
+            if (file.type.includes('pdf')) icon = 'fas fa-file-pdf text-red-500';
+            else if (file.type.includes('word')) icon = 'fas fa-file-word text-blue-600';
+            row.innerHTML = `<i class="${icon} mr-3"></i><div class="flex-1"><div class="font-medium">${file.name}</div><div class="text-sm text-text-secondary">${(file.size/1024).toFixed(1)} KB</div></div>`;
+            list.appendChild(row);
+        });
+    }
 }
 
 // 关闭文件预览
@@ -433,8 +547,11 @@ async function confirmUpload() {
         
         if (response.ok) {
             const result = await response.json();
-            addMessage(`已上传 ${currentFiles.length} 个文件`, 'ai');
-            showToast('文件上传成功');
+            // 判断上传类型，若全部为图片则提示图片上传成功
+            const allImages = currentFiles.every(f => f.type && f.type.startsWith('image/'));
+            const tip = allImages ? '图片上传成功' : '文件上传成功';
+            addMessage(`已上传 ${currentFiles.length} 个${allImages ? '图片' : '文件'}`, 'ai');
+            showToast(tip);
             closeFilePreview();
             updateStats();
         }
