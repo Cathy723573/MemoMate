@@ -156,6 +156,21 @@ def init_db():
         )
     ''')
     
+    # 分享链接表
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS board_shares (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            share_id TEXT UNIQUE NOT NULL,
+            user_id INTEGER,
+            category TEXT NOT NULL,
+            permission_level TEXT NOT NULL DEFAULT 'view',
+            expires_at TIMESTAMP,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            is_active BOOLEAN DEFAULT TRUE,
+            FOREIGN KEY (user_id) REFERENCES users (id)
+        )
+    ''')
+    
     conn.commit()
     conn.close()
 
@@ -1280,6 +1295,197 @@ def toggle_todo():
     else:
         conn.close()
         return jsonify({'error': '操作失败'}), 400
+
+# 分享功能相关API
+@app.route('/api/create-share', methods=['POST'])
+def create_share():
+    """创建分享链接"""
+    if 'user_id' not in session:
+        return jsonify({'error': '未登录'}), 401
+    
+    data = request.get_json()
+    category = data.get('category')
+    permission_level = data.get('permission_level', 'view')
+    expires_days = data.get('expires_days', 7)  # 默认7天过期
+    
+    if not category:
+        return jsonify({'error': '缺少分类参数'}), 400
+    
+    if permission_level not in ['view', 'comment', 'edit']:
+        return jsonify({'error': '无效的权限级别'}), 400
+    
+    # 生成唯一的分享ID
+    share_id = str(uuid.uuid4())[:8]  # 使用短UUID作为分享ID
+    
+    # 计算过期时间
+    expires_at = None
+    if expires_days > 0:
+        from datetime import datetime, timedelta
+        expires_at = (datetime.now() + timedelta(days=expires_days)).isoformat()
+    
+    conn = sqlite3.connect('memomate.db')
+    cursor = conn.cursor()
+    
+    try:
+        cursor.execute('''
+            INSERT INTO board_shares (share_id, user_id, category, permission_level, expires_at)
+            VALUES (?, ?, ?, ?, ?)
+        ''', (share_id, session['user_id'], category, permission_level, expires_at))
+        
+        conn.commit()
+        
+        # 构建分享链接
+        share_url = f"{request.url_root}share/{share_id}"
+        
+        return jsonify({
+            'success': True,
+            'share_id': share_id,
+            'share_url': share_url,
+            'permission_level': permission_level,
+            'expires_at': expires_at
+        })
+        
+    except sqlite3.Error as e:
+        return jsonify({'error': f'创建分享链接失败: {str(e)}'}), 500
+    finally:
+        conn.close()
+
+@app.route('/api/my-shares')
+def get_my_shares():
+    """获取用户的分享链接列表"""
+    if 'user_id' not in session:
+        return jsonify({'error': '未登录'}), 401
+    
+    conn = sqlite3.connect('memomate.db')
+    cursor = conn.cursor()
+    
+    cursor.execute('''
+        SELECT share_id, category, permission_level, expires_at, created_at, is_active
+        FROM board_shares
+        WHERE user_id = ?
+        ORDER BY created_at DESC
+    ''', (session['user_id'],))
+    
+    shares = cursor.fetchall()
+    conn.close()
+    
+    share_list = []
+    for share in shares:
+        share_url = f"{request.url_root}share/{share[0]}"
+        share_list.append({
+            'share_id': share[0],
+            'category': share[1],
+            'permission_level': share[2],
+            'expires_at': share[3],
+            'created_at': share[4],
+            'is_active': bool(share[5]),
+            'share_url': share_url
+        })
+    
+    return jsonify({'shares': share_list})
+
+@app.route('/api/update-share/<share_id>', methods=['PUT'])
+def update_share(share_id):
+    """更新分享链接设置"""
+    if 'user_id' not in session:
+        return jsonify({'error': '未登录'}), 401
+    
+    data = request.get_json()
+    is_active = data.get('is_active')
+    
+    conn = sqlite3.connect('memomate.db')
+    cursor = conn.cursor()
+    
+    cursor.execute('''
+        UPDATE board_shares 
+        SET is_active = ?
+        WHERE share_id = ? AND user_id = ?
+    ''', (is_active, share_id, session['user_id']))
+    
+    if cursor.rowcount > 0:
+        conn.commit()
+        conn.close()
+        return jsonify({'success': True})
+    else:
+        conn.close()
+        return jsonify({'error': '更新失败'}), 400
+
+@app.route('/share/<share_id>')
+def view_shared_board(share_id):
+    """查看分享的看板"""
+    conn = sqlite3.connect('memomate.db')
+    cursor = conn.cursor()
+    
+    # 获取分享信息
+    cursor.execute('''
+        SELECT user_id, category, permission_level, expires_at, is_active
+        FROM board_shares
+        WHERE share_id = ?
+    ''', (share_id,))
+    
+    share_info = cursor.fetchone()
+    
+    if not share_info:
+        conn.close()
+        return render_template('error.html', error_message='分享链接不存在'), 404
+    
+    user_id, category, permission_level, expires_at, is_active = share_info
+    
+    # 检查分享是否有效
+    if not is_active:
+        conn.close()
+        return render_template('error.html', error_message='分享链接已被禁用'), 403
+    
+    # 检查是否过期
+    if expires_at:
+        from datetime import datetime
+        expire_time = datetime.fromisoformat(expires_at)
+        if datetime.now() > expire_time:
+            conn.close()
+            return render_template('error.html', error_message='分享链接已过期'), 403
+    
+    # 获取分享者信息
+    cursor.execute('SELECT username FROM users WHERE id = ?', (user_id,))
+    owner = cursor.fetchone()
+    owner_name = owner[0] if owner else '未知用户'
+    
+    # 获取分类内容
+    cursor.execute('''
+        SELECT id, title, content, content_type, tags, priority, due_date, due_time, 
+               is_completed, file_path, created_at, updated_at, sub_category
+        FROM content
+        WHERE user_id = ? AND category = ? AND is_deleted = 0
+        ORDER BY created_at DESC
+    ''', (user_id, category))
+    
+    content_list = cursor.fetchall()
+    conn.close()
+    
+    # 转换为字典格式
+    items = []
+    for item in content_list:
+        items.append({
+            'id': item[0],
+            'title': item[1],
+            'content': item[2],
+            'content_type': item[3],
+            'category': category,
+            'tags': json.loads(item[4]) if item[4] else [],
+            'priority': item[5],
+            'due_date': item[6],
+            'due_time': item[7],
+            'is_completed': bool(item[8]),
+            'file_path': item[9],
+            'created_at': item[10],
+            'sub_category': item[12]
+        })
+    
+    return render_template('shared_board.html',
+                         share_id=share_id,
+                         category=category,
+                         permission_level=permission_level,
+                         owner_name=owner_name,
+                         items=items)
 
 if __name__ == '__main__':
     init_db()

@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ category }} - 分享看板 | {{ owner_name }} 的记己人 MemoMate</title>
+    <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        .gradient-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+        .card-hover {
+            transition: all 0.3s ease;
+        }
+        .card-hover:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+        }
+        .category-badge {
+            display: inline-flex;
+            align-items: center;
+            padding: 0.25rem 0.75rem;
+            border-radius: 9999px;
+            font-size: 0.75rem;
+            font-weight: 500;
+        }
+        .tag-badge {
+            display: inline-flex;
+            align-items: center;
+            padding: 0.125rem 0.5rem;
+            border-radius: 0.375rem;
+            font-size: 0.75rem;
+            background: #f3f4f6;
+            color: #374151;
+        }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen">
+    <!-- 头部导航 -->
+    <header class="bg-white shadow-sm border-b">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between items-center py-4">
+                <div class="flex items-center space-x-4">
+                    <div class="gradient-primary p-2 rounded-lg">
+                        <i class="fas fa-share-alt text-white text-lg"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-xl font-bold text-gray-900">
+                            {{ owner_name }} 分享的看板
+                        </h1>
+                        <p class="text-sm text-gray-500">
+                            {% if category == 'todo' %}待办事项
+                            {% elif category == 'inspiration' %}备忘录
+                            {% elif category == 'links' %}链接收集
+                            {% elif category == 'images' %}相册
+                            {% elif category == 'files' %}文件收集
+                            {% elif category == 'calendar' %}日历
+                            {% elif category == 'password' %}保密区
+                            {% else %}{{ category }}
+                            {% endif %}
+                        </p>
+                    </div>
+                </div>
+                
+                <!-- 权限指示器 -->
+                <div class="flex items-center space-x-3">
+                    <div class="flex items-center space-x-1 text-sm text-gray-500">
+                        {% if permission_level == 'view' %}
+                            <i class="fas fa-eye text-blue-500"></i>
+                            <span>只读权限</span>
+                        {% elif permission_level == 'comment' %}
+                            <i class="fas fa-comment text-green-500"></i>
+                            <span>评论权限</span>
+                        {% elif permission_level == 'edit' %}
+                            <i class="fas fa-edit text-orange-500"></i>
+                            <span>编辑权限</span>
+                        {% endif %}
+                    </div>
+                    <a href="{{ url_for('index') }}" class="bg-gradient-primary text-white px-4 py-2 rounded-lg text-sm hover:opacity-90 transition-opacity">
+                        <i class="fas fa-home mr-1"></i>访问记己人
+                    </a>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- 主要内容 -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        {% if items %}
+            <!-- 统计信息 -->
+            <div class="bg-white rounded-lg shadow-sm p-6 mb-6">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h2 class="text-lg font-semibold text-gray-900">看板概览</h2>
+                        <p class="text-sm text-gray-500 mt-1">共 {{ items|length }} 项内容</p>
+                    </div>
+                    <div class="text-right">
+                        <div class="text-2xl font-bold text-blue-600">{{ items|length }}</div>
+                        <div class="text-sm text-gray-500">总计</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 内容展示 -->
+            <div class="space-y-4">
+                {% for item in items %}
+                <div class="bg-white rounded-lg shadow-sm border card-hover p-6">
+                    <div class="flex items-start justify-between">
+                        <div class="flex-1">
+                            <!-- 标题和内容类型 -->
+                            <div class="flex items-center space-x-3 mb-3">
+                                <h3 class="text-lg font-medium text-gray-900">{{ item.title }}</h3>
+                                {% if item.content_type %}
+                                    <span class="category-badge bg-blue-100 text-blue-800">
+                                        {% if item.content_type == 'text' %}
+                                            <i class="fas fa-file-text mr-1"></i>文本
+                                        {% elif item.content_type == 'link' %}
+                                            <i class="fas fa-link mr-1"></i>链接
+                                        {% elif item.content_type == 'file' %}
+                                            <i class="fas fa-file mr-1"></i>文件
+                                        {% elif item.content_type == 'image' %}
+                                            <i class="fas fa-image mr-1"></i>图片
+                                        {% else %}
+                                            {{ item.content_type }}
+                                        {% endif %}
+                                    </span>
+                                {% endif %}
+                            </div>
+
+                            <!-- 内容 -->
+                            {% if item.content %}
+                                <div class="text-gray-700 mb-4">
+                                    {% if item.content_type == 'link' %}
+                                        <a href="{{ item.content }}" target="_blank" rel="noopener noreferrer" 
+                                           class="text-blue-600 hover:text-blue-800 underline">
+                                            {{ item.content }}
+                                            <i class="fas fa-external-link-alt ml-1 text-xs"></i>
+                                        </a>
+                                    {% else %}
+                                        <p class="whitespace-pre-wrap">{{ item.content }}</p>
+                                    {% endif %}
+                                </div>
+                            {% endif %}
+
+                            <!-- 文件/图片预览 -->
+                            {% if item.file_path and item.content_type == 'file' and 'image' in category %}
+                                <div class="mb-4">
+                                    <img src="{{ url_for('static', filename=item.file_path.replace('static/', '')) }}" 
+                                         alt="{{ item.title }}"
+                                         class="max-w-xs rounded-lg border cursor-pointer hover:opacity-90 transition-opacity"
+                                         onclick="openImagePreview('{{ url_for('static', filename=item.file_path.replace('static/', '')) }}')">
+                                </div>
+                            {% elif item.file_path and item.content_type == 'file' %}
+                                <div class="mb-4">
+                                    <a href="{{ url_for('static', filename=item.file_path.replace('static/', '')) }}" 
+                                       target="_blank" 
+                                       class="inline-flex items-center space-x-2 text-blue-600 hover:text-blue-800">
+                                        <i class="fas fa-download"></i>
+                                        <span>下载文件</span>
+                                    </a>
+                                </div>
+                            {% endif %}
+
+                            <!-- 标签 -->
+                            {% if item.tags %}
+                                <div class="flex flex-wrap gap-2 mb-4">
+                                    {% for tag in item.tags %}
+                                        <span class="tag-badge">
+                                            <i class="fas fa-tag mr-1"></i>{{ tag }}
+                                        </span>
+                                    {% endfor %}
+                                </div>
+                            {% endif %}
+
+                            <!-- 元数据 -->
+                            <div class="flex items-center space-x-4 text-sm text-gray-500">
+                                <span>
+                                    <i class="fas fa-clock mr-1"></i>
+                                    {{ item.created_at }}
+                                </span>
+                                {% if item.priority and item.priority > 1 %}
+                                    <span class="flex items-center">
+                                        <i class="fas fa-exclamation mr-1"></i>
+                                        优先级: {{ item.priority }}
+                                    </span>
+                                {% endif %}
+                                {% if item.due_date %}
+                                    <span class="flex items-center">
+                                        <i class="fas fa-calendar mr-1"></i>
+                                        截止: {{ item.due_date }}
+                                        {% if item.due_time %} {{ item.due_time }}{% endif %}
+                                    </span>
+                                {% endif %}
+                                {% if item.is_completed %}
+                                    <span class="flex items-center text-green-600">
+                                        <i class="fas fa-check-circle mr-1"></i>
+                                        已完成
+                                    </span>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <!-- 空状态 -->
+            <div class="text-center py-16">
+                <div class="mx-auto w-24 h-24 bg-gray-100 rounded-full flex items-center justify-center mb-4">
+                    <i class="fas fa-folder-open text-4xl text-gray-400"></i>
+                </div>
+                <h3 class="text-lg font-medium text-gray-900 mb-2">看板为空</h3>
+                <p class="text-gray-500">这个看板还没有任何内容</p>
+            </div>
+        {% endif %}
+    </main>
+
+    <!-- 图片预览模态框 -->
+    <div id="image-preview-modal" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden items-center justify-center z-50">
+        <div class="max-w-5xl w-full px-4">
+            <div class="bg-white rounded-2xl shadow-lg overflow-hidden">
+                <div class="flex justify-end p-2">
+                    <button onclick="closeImagePreview()" class="text-gray-500 hover:text-gray-700 p-2">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+                <div class="p-4 pt-0">
+                    <img id="image-preview-img" src="" alt="预览" class="w-full max-h-[75vh] object-contain rounded-lg" />
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 页脚 -->
+    <footer class="bg-white border-t mt-16">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+            <div class="text-center text-sm text-gray-500">
+                <p>由 <strong>{{ owner_name }}</strong> 通过 <a href="{{ url_for('index') }}" class="text-blue-600 hover:text-blue-800">记己人 MemoMate</a> 分享</p>
+                <p class="mt-1">一个智能的个人内容管理工具</p>
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        // 图片预览功能
+        function openImagePreview(src) {
+            const modal = document.getElementById('image-preview-modal');
+            const img = document.getElementById('image-preview-img');
+            img.src = src;
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeImagePreview() {
+            const modal = document.getElementById('image-preview-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        // 页面加载完成后的处理
+        document.addEventListener('DOMContentLoaded', function() {
+            // 可以在这里添加一些页面交互逻辑
+            console.log('分享看板页面加载完成');
+        });
+    </script>
+</body>
+</html>
