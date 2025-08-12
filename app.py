@@ -28,23 +28,50 @@ def init_db():
             username TEXT UNIQUE NOT NULL,
             password_hash TEXT NOT NULL,
             email TEXT,
+            role TEXT DEFAULT 'user',
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     ''')
+    
+    # 为现有用户添加role字段
+    try:
+        cursor.execute("PRAGMA table_info(users)")
+        columns = [row[1] for row in cursor.fetchall()]
+        if 'role' not in columns:
+            cursor.execute('ALTER TABLE users ADD COLUMN role TEXT DEFAULT "user"')
+            # 设置第一个用户为管理员
+            cursor.execute('UPDATE users SET role = "admin" WHERE id = 1')
+    except sqlite3.Error as e:
+        print(f"尝试为 users 添加 role 字段失败: {e}")
     
     # 配置表
     cursor.execute('''
         CREATE TABLE IF NOT EXISTS config (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             user_id INTEGER,
-            api_provider TEXT DEFAULT 'dashscope',
-            api_key TEXT,
-            text_model TEXT DEFAULT 'qwen-plus',
+            api_provider TEXT DEFAULT 'openrouter',
+            api_key TEXT DEFAULT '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',
+            text_model TEXT DEFAULT 'qwen/qwen-2.5-72b-instruct',
             image_model TEXT DEFAULT 'wan2.2-t2i-flash',
+            backup_keys TEXT,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY (user_id) REFERENCES users (id)
         )
     ''')
+    
+    # 为现有配置表添加backup_keys字段
+    try:
+        cursor.execute("PRAGMA table_info(config)")
+        columns = [row[1] for row in cursor.fetchall()]
+        if 'backup_keys' not in columns:
+            cursor.execute('ALTER TABLE config ADD COLUMN backup_keys TEXT')
+            # 为已有的配置设置备用keys
+            backup_keys_json = json.dumps({
+                'dashscope': ['sk-cfdb51a7563c42c595f6f31f19e08c32', 'sk-cfdb51a7563c42c595f6f31f19e08c32']
+            })
+            cursor.execute('UPDATE config SET backup_keys = ?', (backup_keys_json,))
+    except sqlite3.Error as e:
+        print(f"尝试为 config 添加 backup_keys 字段失败: {e}")
     
     # 内容表
     cursor.execute('''
@@ -141,32 +168,132 @@ def get_user_config(user_id):
     conn.close()
     
     if config:
+        backup_keys = {}
+        try:
+            if config[6]:  # backup_keys字段
+                backup_keys = json.loads(config[6])
+        except (json.JSONDecodeError, IndexError):
+            backup_keys = {}
+            
         return {
-            'api_provider': config[2],
-            'api_key': config[3],
-            'text_model': config[4],
-            'image_model': config[5]
+            'api_provider': config[2] or 'openrouter',
+            'api_key': config[3] or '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',
+            'text_model': config[4] or 'qwen/qwen-2.5-72b-instruct',
+            'image_model': config[5] or 'wan2.2-t2i-flash',
+            'backup_keys': backup_keys
         }
+    
+    # 默认配置，包含备用keys
     return {
-        'api_provider': 'dashscope',
-        'api_key': '',
-        'text_model': 'qwen-plus',
-        'image_model': 'wan2.2-t2i-flash'
+        'api_provider': 'openrouter',
+        'api_key': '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',
+        'text_model': 'qwen/qwen-2.5-72b-instruct',
+        'image_model': 'wan2.2-t2i-flash',
+        'backup_keys': {
+            'dashscope': ['sk-cfdb51a7563c42c595f6f31f19e08c32', 'sk-cfdb51a7563c42c595f6f31f19e08c32']
+        }
     }
 
-# AI内容分类
+# API连接测试
+def test_api_connection(api_provider, api_key, text_model):
+    """测试API连接是否可用"""
+    try:
+        if api_provider == 'openrouter':
+            headers = {
+                'Authorization': f'Bearer {api_key}',
+                'Content-Type': 'application/json'
+            }
+            
+            data = {
+                'model': text_model,
+                'messages': [
+                    {
+                        'role': 'user',
+                        'content': '测试连接'
+                    }
+                ],
+                'max_tokens': 10
+            }
+            
+            response = requests.post(
+                'https://openrouter.ai/api/v1/chat/completions',
+                headers=headers,
+                json=data,
+                timeout=10
+            )
+            
+            return response.status_code == 200
+            
+        elif api_provider == 'dashscope':
+            headers = {
+                'Authorization': f'Bearer {api_key}',
+                'Content-Type': 'application/json'
+            }
+            
+            data = {
+                'model': text_model,
+                'messages': [
+                    {
+                        'role': 'user',
+                        'content': '测试连接'
+                    }
+                ]
+            }
+            
+            response = requests.post(
+                'https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions',
+                headers=headers,
+                json=data,
+                timeout=10
+            )
+            
+            return response.status_code == 200
+            
+    except Exception as e:
+        print(f"API测试失败: {e}")
+        return False
+    
+    return False
+
+# AI内容分类（增强版，支持自动备用API切换）
 def classify_content(content, config):
     if not config['api_key']:
         return classify_content_local(content)
     
+    # 尝试主API
+    result = try_classify_with_api(content, config['api_provider'], config['api_key'], config['text_model'])
+    if result:
+        return result
+    
+    # 主API失败，尝试备用APIs
+    backup_keys = config.get('backup_keys', {})
+    
+    # 如果主API是openrouter，尝试dashscope备用
+    if config['api_provider'] == 'openrouter' and 'dashscope' in backup_keys:
+        print("OpenRouter API失败，尝试阿里云百炼备用API...")
+        for backup_key in backup_keys['dashscope']:
+            result = try_classify_with_api(content, 'dashscope', backup_key, 'qwen-plus')
+            if result:
+                print(f"使用阿里云百炼备用API成功")
+                return result
+    
+    # 如果主API是dashscope，且有openrouter备用
+    elif config['api_provider'] == 'dashscope' and 'openrouter' in backup_keys:
+        print("阿里云百炼API失败，尝试OpenRouter备用API...")
+        for backup_key in backup_keys['openrouter']:
+            result = try_classify_with_api(content, 'openrouter', backup_key, 'qwen/qwen-2.5-72b-instruct')
+            if result:
+                print(f"使用OpenRouter备用API成功")
+                return result
+    
+    # 所有API都失败，使用本地分类
+    print("所有API均失败，使用本地分类机制")
+    return classify_content_local(content)
+
+def try_classify_with_api(content, api_provider, api_key, text_model):
+    """尝试使用指定API进行分类"""
     try:
-        if config['api_provider'] == 'dashscope':
-            headers = {
-                'Authorization': f'Bearer {config["api_key"]}',
-                'Content-Type': 'application/json'
-            }
-            
-            system_prompt = """你是一个智能信息分类助手。请根据用户输入的内容，将其准确分类到以下看板之一，并提取相关标签。
+        system_prompt = """你是一个智能信息分类助手。请根据用户输入的内容，将其准确分类到以下看板之一，并提取相关标签。
 
 看板分类规则：
 1. calendar(日历) - 包含时间、日期、事件、会议、安排、提醒等
@@ -209,9 +336,15 @@ def classify_content(content, config):
 - priority: 1(低) 2(中) 3(高)，根据紧急程度判断
 - due_date和due_time只在有明确时间信息时填写，格式严格按照示例
 - 如果没有时间信息，due_date和due_time设为null"""
+        
+        if api_provider == 'dashscope':
+            headers = {
+                'Authorization': f'Bearer {api_key}',
+                'Content-Type': 'application/json'
+            }
             
             data = {
-                'model': config['text_model'],
+                'model': text_model,
                 'messages': [
                     {
                         'role': 'system',
@@ -234,46 +367,16 @@ def classify_content(content, config):
             if response.status_code == 200:
                 result = response.json()
                 content_text = result['choices'][0]['message']['content'].strip()
-                
-                # 尝试解析JSON
-                try:
-                    # 提取JSON部分
-                    if '```json' in content_text:
-                        json_start = content_text.find('```json') + 7
-                        json_end = content_text.find('```', json_start)
-                        content_text = content_text[json_start:json_end].strip()
-                    elif '{' in content_text and '}' in content_text:
-                        json_start = content_text.find('{')
-                        json_end = content_text.rfind('}') + 1
-                        content_text = content_text[json_start:json_end]
-                    
-                    result_data = json.loads(content_text)
-                    
-                    # 验证必需字段
-                    if 'category' not in result_data:
-                        result_data['category'] = 'default'
-                    if 'title' not in result_data:
-                        result_data['title'] = content[:20]
-                    if 'tags' not in result_data:
-                        result_data['tags'] = []
-                    if 'priority' not in result_data:
-                        result_data['priority'] = 1
-                    
-                    return result_data
-                    
-                except json.JSONDecodeError:
-                    print(f"JSON解析失败: {content_text}")
-                    return classify_content_local(content)
+                return parse_classification_result(content_text, content)
         
-        elif config['api_provider'] == 'openrouter':
-            # OpenRouter API调用逻辑
+        elif api_provider == 'openrouter':
             headers = {
-                'Authorization': f'Bearer {config["api_key"]}',
+                'Authorization': f'Bearer {api_key}',
                 'Content-Type': 'application/json'
             }
             
             data = {
-                'model': config['text_model'],
+                'model': text_model,
                 'messages': [
                     {
                         'role': 'system',
@@ -296,38 +399,45 @@ def classify_content(content, config):
             if response.status_code == 200:
                 result = response.json()
                 content_text = result['choices'][0]['message']['content'].strip()
+                return parse_classification_result(content_text, content)
                 
-                try:
-                    if '```json' in content_text:
-                        json_start = content_text.find('```json') + 7
-                        json_end = content_text.find('```', json_start)
-                        content_text = content_text[json_start:json_end].strip()
-                    elif '{' in content_text and '}' in content_text:
-                        json_start = content_text.find('{')
-                        json_end = content_text.rfind('}') + 1
-                        content_text = content_text[json_start:json_end]
-                    
-                    result_data = json.loads(content_text)
-                    
-                    if 'category' not in result_data:
-                        result_data['category'] = 'default'
-                    if 'title' not in result_data:
-                        result_data['title'] = content[:20]
-                    if 'tags' not in result_data:
-                        result_data['tags'] = []
-                    if 'priority' not in result_data:
-                        result_data['priority'] = 1
-                    
-                    return result_data
-                    
-                except json.JSONDecodeError:
-                    return classify_content_local(content)
-                    
     except Exception as e:
-        print(f"AI分类失败: {e}")
-        return classify_content_local(content)
+        print(f"API分类失败 ({api_provider}): {e}")
+        return None
     
-    return classify_content_local(content)
+    return None
+
+def parse_classification_result(content_text, original_content):
+    """解析分类结果"""
+    try:
+        # 提取JSON部分
+        if '```json' in content_text:
+            json_start = content_text.find('```json') + 7
+            json_end = content_text.find('```', json_start)
+            content_text = content_text[json_start:json_end].strip()
+        elif '{' in content_text and '}' in content_text:
+            json_start = content_text.find('{')
+            json_end = content_text.rfind('}') + 1
+            content_text = content_text[json_start:json_end]
+        
+        result_data = json.loads(content_text)
+        
+        # 验证必需字段
+        if 'category' not in result_data:
+            result_data['category'] = 'default'
+        if 'title' not in result_data:
+            result_data['title'] = original_content[:20]
+        if 'tags' not in result_data:
+            result_data['tags'] = []
+        if 'priority' not in result_data:
+            result_data['priority'] = 1
+        
+        return result_data
+        
+    except json.JSONDecodeError:
+        print(f"JSON解析失败: {content_text}")
+        return None
+
 
 # 本地备用分类逻辑
 def classify_content_local(content):
@@ -402,6 +512,7 @@ def login():
         if user and check_password_hash(user[2], password):
             session['user_id'] = user[0]
             session['username'] = user[1]
+            session['user_role'] = user[5] if len(user) > 5 and user[5] else 'user'  # 修复：role字段在索引5
             return redirect(url_for('index'))
         else:
             return render_template('login.html', error='用户名或密码错误')
@@ -432,6 +543,7 @@ def register():
             
             session['user_id'] = user_id
             session['username'] = username
+            session['user_role'] = 'user'  # 新用户默认为普通用户
             return redirect(url_for('index'))
         except sqlite3.IntegrityError:
             conn.close()
@@ -455,6 +567,10 @@ def config():
     if 'user_id' not in session:
         return redirect(url_for('login'))
     
+    # 只有管理员才能访问设置页面
+    if session.get('user_role') != 'admin':
+        return redirect(url_for('index'))
+    
     if request.method == 'POST':
         try:
             data = request.get_json()
@@ -462,29 +578,36 @@ def config():
                 return jsonify({'success': False, 'error': '请求数据为空'}), 400
             
             # 安全获取参数，提供默认值
-            api_provider = data.get('api_provider', 'dashscope')
+            api_provider = data.get('api_provider', 'openrouter')
             api_key = data.get('api_key', '')
-            text_model = data.get('text_model', 'qwen-plus')
+            text_model = data.get('text_model', 'qwen/qwen-2.5-72b-instruct')
             image_model = data.get('image_model', 'wan2.2-t2i-flash')
+            backup_keys = data.get('backup_keys', {})
             
             # 验证必需参数
             if not api_key.strip():
                 return jsonify({'success': False, 'error': 'API密钥不能为空'}), 400
             
+            # 先测试API连接
+            if not test_api_connection(api_provider, api_key, text_model):
+                return jsonify({'success': False, 'error': '无法连接到指定的API，请检查密钥和配置'}), 400
+            
             conn = sqlite3.connect('memomate.db')
             cursor = conn.cursor()
             
+            backup_keys_json = json.dumps(backup_keys) if backup_keys else None
+            
             cursor.execute('''
                 UPDATE config SET 
-                api_provider = ?, api_key = ?, text_model = ?, image_model = ?
+                api_provider = ?, api_key = ?, text_model = ?, image_model = ?, backup_keys = ?
                 WHERE user_id = ?
-            ''', (api_provider, api_key, text_model, image_model, session['user_id']))
+            ''', (api_provider, api_key, text_model, image_model, backup_keys_json, session['user_id']))
             
             if cursor.rowcount == 0:
                 cursor.execute('''
-                    INSERT INTO config (user_id, api_provider, api_key, text_model, image_model)
-                    VALUES (?, ?, ?, ?, ?)
-                ''', (session['user_id'], api_provider, api_key, text_model, image_model))
+                    INSERT INTO config (user_id, api_provider, api_key, text_model, image_model, backup_keys)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                ''', (session['user_id'], api_provider, api_key, text_model, image_model, backup_keys_json))
             
             conn.commit()
             conn.close()
@@ -501,6 +624,34 @@ def config():
     
     config_data = get_user_config(session['user_id'])
     return render_template('config.html', config=config_data)
+
+@app.route('/api/test-connection', methods=['POST'])
+def test_connection():
+    """API连接测试端点"""
+    if 'user_id' not in session:
+        return jsonify({'error': '未登录'}), 401
+    
+    # 只有管理员才能测试API
+    if session.get('user_role') != 'admin':
+        return jsonify({'error': '权限不足'}), 403
+    
+    data = request.get_json()
+    if not data:
+        return jsonify({'error': '请求数据为空'}), 400
+    
+    api_provider = data.get('api_provider')
+    api_key = data.get('api_key')
+    text_model = data.get('text_model')
+    
+    if not api_provider or not api_key or not text_model:
+        return jsonify({'error': '缺少必需参数'}), 400
+    
+    success = test_api_connection(api_provider, api_key, text_model)
+    
+    return jsonify({
+        'success': success,
+        'message': 'API连接成功' if success else 'API连接失败，请检查配置'
+    })
 
 @app.route('/chat', methods=['POST'])
 def chat():
@@ -723,6 +874,7 @@ def get_content_by_category(category):
                 except json.JSONDecodeError:
                     tags = []
             
+            # 修复字段索引映射（基于实际数据库结构）
             content_list.append({
                 'id': item[0],
                 'title': item[2] if item[2] else (item[3][:20] if item[3] else '无标题'),
@@ -730,12 +882,12 @@ def get_content_by_category(category):
                 'content_type': item[4] or 'text',
                 'category': item[5] or 'default',
                 'tags': tags,
-                'priority': item[7] if item[7] is not None else 1,
-                'due_date': item[8],
-                'due_time': item[9],
-                'is_completed': bool(item[10]) if item[10] is not None else False,
-                'file_path': item[11] or '',
-                'created_at': item[14],
+                'priority': item[8] if item[8] is not None else 1,  # 修复：priority在索引8
+                'due_date': item[9],  # due_date在索引9
+                'due_time': item[12],  # due_time在索引12
+                'is_completed': bool(item[14]) if item[14] is not None else False,  # 修复：is_completed在索引14
+                'file_path': item[7] or '',  # 修复：file_path在索引7
+                'created_at': item[10],  # 修复：created_at在索引10
                 'sub_category': item[16] if len(item) > 16 else ''
             })
         except (IndexError, TypeError) as e:
@@ -846,6 +998,8 @@ def upload_files():
         timestamp = datetime.now().strftime('%Y%m%d_%H%M%S_')
         filename = timestamp + filename
         file_path = os.path.join(app.config['UPLOAD_FOLDER'], filename)
+        # 生成Web访问路径（使用正斜杠）
+        web_path = f"static/uploads/{filename}"
         
         file.save(file_path)
         
@@ -873,7 +1027,7 @@ def upload_files():
             INSERT INTO content (user_id, title, content, content_type, category, file_path)
             VALUES (?, ?, ?, ?, ?, ?)
         ''', (session['user_id'], filename, f'上传的文件: {file.filename}', 
-              'file', category, file_path))
+              'file', category, web_path))
         
         conn.commit()
         conn.close()

@@ -570,11 +570,13 @@ async function loadKanbanContent(type) {
                 case 'images':
                     typeIcon = '<i class="fas fa-images text-pink-500 mr-2"></i>';
                     if (item.content_type === 'file' && item.file_path) {
-                        const thumbUrl = '/' + item.file_path.replace(/^\/?/, '');
+                        // 确保正确的Web路径格式
+                        const thumbUrl = item.file_path.startsWith('/') ? item.file_path : '/' + item.file_path;
                         typeSpecific = `
                             <div class="mt-2">
                                 <img src="${thumbUrl}" alt="${item.title || ''}" 
                                      class="w-full max-h-60 object-cover rounded-lg cursor-pointer"
+                                     onerror="this.src='data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjAwIiBoZWlnaHQ9IjIwMCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cmVjdCB3aWR0aD0iMTAwJSIgaGVpZ2h0PSIxMDAlIiBmaWxsPSIjZjNmNGY2Ii8+PHRleHQgeD0iNTAlIiB5PSI1MCUiIGZvbnQtZmFtaWx5PSJBcmlhbCwgc2Fucy1zZXJpZiIgZm9udC1zaXplPSIxNiIgZmlsbD0iIzY0NzQ4YiIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZHk9Ii4zZW0iPueUm+eJh+acquWKoOi9veWksei0pTwvdGV4dD48L3N2Zz4='; this.onerror=null;"
                                      onclick="openImagePreview('${thumbUrl}')" />
                             </div>
                         `;
@@ -584,11 +586,13 @@ async function loadKanbanContent(type) {
                     typeIcon = '<i class="fas fa-folder text-indigo-500 mr-2"></i>';
                     // 兼容历史：如果文件其实是图片，也展示缩略图
                     if (item.file_path && isImagePath(item.file_path)) {
-                        const thumbUrl = '/' + item.file_path.replace(/^\/?/, '');
+                        // 确保正确的Web路径格式
+                        const thumbUrl = item.file_path.startsWith('/') ? item.file_path : '/' + item.file_path;
                         typeSpecific = `
                             <div class="mt-2">
                                 <img src="${thumbUrl}" alt="${item.title || ''}" 
                                      class="w-full max-h-60 object-cover rounded-lg cursor-pointer"
+                                     onerror="this.src='data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjAwIiBoZWlnaHQ9IjIwMCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cmVjdCB3aWR0aD0iMTAwJSIgaGVpZ2h0PSIxMDAlIiBmaWxsPSIjZjNmNGY2Ii8+PHRleHQgeD0iNTAlIiB5PSI1MCUiIGZvbnQtZmFtaWx5PSJBcmlhbCwgc2Fucy1zZXJpZiIgZm9udC1zaXplPSIxNiIgZmlsbD0iIzY0NzQ4YiIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZHk9Ii4zZW0iPueUm+eJh+acquWKoOi9veWksei0pTwvdGV4dD48L3N2Zz4='; this.onerror=null;"
                                      onclick="openImagePreview('${thumbUrl}')" />
                             </div>
                         `;

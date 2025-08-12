@@ -41,7 +41,7 @@
                                id="openrouter" 
                                name="api_provider" 
                                value="openrouter" 
-                               {% if config.api_provider == 'openrouter' %}checked{% endif %}
+                               {% if config.api_provider == 'openrouter' or not config.api_provider %}checked{% endif %}
                                class="hidden peer">
                         <label for="openrouter" class="block p-4 border-2 border-border-light rounded-xl cursor-pointer peer-checked:border-primary peer-checked:bg-primary/5 hover:border-primary/50 transition-all">
                             <div class="flex items-center justify-between">
@@ -103,9 +103,11 @@
                     <select id="text_model" 
                             name="text_model" 
                             class="w-full px-4 py-3 border border-border-light rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all">
-                        <option value="qwen-plus" {% if config.text_model == 'qwen-plus' %}selected{% endif %}>qwen-plus</option>
-                        <option value="qwen-max" {% if config.text_model == 'qwen-max' %}selected{% endif %}>qwen-max</option>
-                        <option value="qwen-turbo" {% if config.text_model == 'qwen-turbo' %}selected{% endif %}>qwen-turbo</option>
+                        <!-- 默认显示openrouter模型 -->
+                        <option value="qwen/qwen-2.5-72b-instruct" {% if config.text_model == 'qwen/qwen-2.5-72b-instruct' or not config.text_model %}selected{% endif %}>Qwen 2.5 72B Instruct</option>
+                        <option value="openai/gpt-4o" {% if config.text_model == 'openai/gpt-4o' %}selected{% endif %}>GPT-4O</option>
+                        <option value="openai/gpt-3.5-turbo" {% if config.text_model == 'openai/gpt-3.5-turbo' %}selected{% endif %}>GPT-3.5 Turbo</option>
+                        <option value="anthropic/claude-3-haiku" {% if config.text_model == 'anthropic/claude-3-haiku' %}selected{% endif %}>Claude 3 Haiku</option>
                     </select>
                 </div>
             </div>
@@ -253,17 +255,32 @@ async function testConnection() {
     `;
     
     try {
-        // 这里可以添加实际的API测试逻辑
-        await new Promise(resolve => setTimeout(resolve, 2000)); // 模拟测试
+        const response = await apiRequest('/api/test-connection', {
+            method: 'POST',
+            body: JSON.stringify({
+                api_provider: apiProvider,
+                api_key: apiKey,
+                text_model: textModel
+            })
+        });
         
-        testResult.innerHTML = `
-            <div class="flex items-center text-green-600">
-                <i class="fas fa-check-circle mr-2"></i>
-                连接测试成功！API配置正常
-            </div>
-        `;
-        
-        showToast('API连接测试成功');
+        if (response.success) {
+            testResult.innerHTML = `
+                <div class="flex items-center text-green-600">
+                    <i class="fas fa-check-circle mr-2"></i>
+                    ${response.message || '连接测试成功！API配置正常'}
+                </div>
+            `;
+            showToast('API连接测试成功');
+        } else {
+            testResult.innerHTML = `
+                <div class="flex items-center text-red-600">
+                    <i class="fas fa-times-circle mr-2"></i>
+                    ${response.message || '连接测试失败，请检查API密钥和配置'}
+                </div>
+            `;
+            showToast(response.message || 'API连接测试失败', 'error');
+        }
     } catch (error) {
         testResult.innerHTML = `
             <div class="flex items-center text-red-600">
@@ -298,10 +315,10 @@ document.querySelectorAll('input[name="api_provider"]').forEach(radio => {
             `;
         } else if (this.value === 'openrouter') {
             textModelSelect.innerHTML = `
+                <option value="qwen/qwen-2.5-72b-instruct">Qwen 2.5 72B Instruct</option>
                 <option value="openai/gpt-4o">GPT-4O</option>
                 <option value="openai/gpt-3.5-turbo">GPT-3.5 Turbo</option>
                 <option value="anthropic/claude-3-haiku">Claude 3 Haiku</option>
-                <option value="qwen/qwen3">Qwen 3</option>
             `;
         }
     });

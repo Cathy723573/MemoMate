@@ -22,9 +22,9 @@
                 <div id="chat-history" class="flex-1 overflow-y-auto mb-4 space-y-4 pr-2" onscroll="handleScroll()">
                     <!-- 加载更多历史消息按钮 -->
                     <div id="load-more-history" class="text-center py-4 hidden">
-                        <button onclick="loadMoreHistory()" class="text-primary hover:text-primary-dark text-sm transition-colors">
+                        <button onclick="loadMoreHistory()" class="text-primary hover:text-primary-dark text-sm transition-colors flex items-center justify-center mx-auto">
                             <i class="fas fa-chevron-up mr-2"></i>
-                            查看更多历史消息
+                            查看更多
                         </button>
                     </div>
                     
@@ -145,6 +145,7 @@ let selectedQuickCategory = null;
 let currentPage = 0;
 let isLoading = false;
 let hasMoreHistory = true;
+let scrollTimeout = null;
 const MESSAGES_PER_PAGE = 20;
 
 // 发送消息
@@ -236,9 +237,9 @@ function clearChat() {
         chatHistory.innerHTML = `
             <!-- 加载更多历史消息按钮 -->
             <div id="load-more-history" class="text-center py-4 hidden">
-                <button onclick="loadMoreHistory()" class="text-primary hover:text-primary-dark text-sm transition-colors">
+                <button onclick="loadMoreHistory()" class="text-primary hover:text-primary-dark text-sm transition-colors flex items-center justify-center mx-auto">
                     <i class="fas fa-chevron-up mr-2"></i>
-                    查看更多历史消息
+                    查看更多
                 </button>
             </div>
             
@@ -258,9 +259,22 @@ function handleScroll() {
     const chatHistory = document.getElementById('chat-history');
     const loadMoreButton = document.getElementById('load-more-history');
     
-    // 当滚动到顶部时显示加载更多按钮
-    if (chatHistory.scrollTop === 0 && hasMoreHistory && !isLoading) {
+    // 清除之前的定时器
+    if (scrollTimeout) {
+        clearTimeout(scrollTimeout);
+    }
+    
+    // 当滚动到顶部时自动加载更多历史记录
+    if (chatHistory.scrollTop <= 50 && hasMoreHistory && !isLoading) {
+        // 显示加载更多按钮
         loadMoreButton.classList.remove('hidden');
+        
+        // 防抖处理：延迟执行加载更多，避免频繁触发
+        scrollTimeout = setTimeout(() => {
+            if (chatHistory.scrollTop <= 50 && hasMoreHistory && !isLoading) {
+                loadMoreHistory();
+            }
+        }, 300);
     }
 }
 
@@ -272,10 +286,11 @@ async function loadMoreHistory() {
     const loadMoreButton = document.getElementById('load-more-history');
     const originalContent = loadMoreButton.innerHTML;
     
+    // 显示加载状态
     loadMoreButton.innerHTML = `
         <div class="text-center py-4">
             <i class="fas fa-spinner fa-spin mr-2"></i>
-            <span class="text-text-secondary text-sm">加载中...</span>
+            <span class="text-text-secondary text-sm">加载历史消息中...</span>
         </div>
     `;
     
@@ -288,6 +303,7 @@ async function loadMoreHistory() {
             // 保存当前滚动位置
             const chatHistory = document.getElementById('chat-history');
             const oldScrollHeight = chatHistory.scrollHeight;
+            const oldScrollTop = chatHistory.scrollTop;
             
             // 在加载按钮后插入历史消息（从旧到新的顺序）
             response.conversations.forEach(conversation => {
@@ -300,16 +316,19 @@ async function loadMoreHistory() {
                 userMessageDiv.after(aiMessageDiv);
             });
             
-            // 恢复滚动位置
+            // 恢复滚动位置，保持用户当前查看的内容不变
             const newScrollHeight = chatHistory.scrollHeight;
-            chatHistory.scrollTop = newScrollHeight - oldScrollHeight;
+            const heightDifference = newScrollHeight - oldScrollHeight;
+            chatHistory.scrollTop = oldScrollTop + heightDifference;
             
             // 检查是否还有更多历史消息
             if (response.conversations.length < MESSAGES_PER_PAGE) {
                 hasMoreHistory = false;
                 loadMoreButton.classList.add('hidden');
             } else {
+                // 恢复按钮内容，但保持隐藏状态，等待下次滚动到顶部时显示
                 loadMoreButton.innerHTML = originalContent;
+                loadMoreButton.classList.add('hidden');
             }
         } else {
             hasMoreHistory = false;
@@ -594,17 +613,18 @@ async function initializePage() {
         const response = await apiRequest('/api/conversations?page=0&limit=1');
         if (response.conversations && response.conversations.length > 0) {
             hasMoreHistory = true;
-            // 隐藏欢迎消息，显示加载更多按钮
+            // 隐藏欢迎消息
             document.getElementById('welcome-message').style.display = 'none';
-            document.getElementById('load-more-history').classList.remove('hidden');
             
-            // 加载最新的几条消息到聊天区域
-            const recentResponse = await apiRequest('/api/conversations?page=0&limit=3');
-            if (recentResponse.conversations && recentResponse.conversations.length > 0) {
+            // 默认加载更多历史消息（显示足够的对话历史）
+            const historyLimit = MESSAGES_PER_PAGE; // 默认加载20条历史记录
+            const historyResponse = await apiRequest(`/api/conversations?page=0&limit=${historyLimit}`);
+            
+            if (historyResponse.conversations && historyResponse.conversations.length > 0) {
                 const chatHistory = document.getElementById('chat-history');
                 
-                // 添加最新的消息到聊天区域（保持时间顺序）
-                recentResponse.conversations.forEach(conversation => {
+                // 添加历史消息到聊天区域（保持时间顺序）
+                historyResponse.conversations.forEach(conversation => {
                     const userMessageDiv = createHistoryMessage(conversation.message, 'user', conversation.created_at);
                     chatHistory.appendChild(userMessageDiv);
                     
@@ -615,18 +635,30 @@ async function initializePage() {
                 // 滚动到底部显示最新消息
                 chatHistory.scrollTop = chatHistory.scrollHeight;
                 
-                // 如果加载的消息数量等于限制数量，说明可能还有更多
-                if (recentResponse.conversations.length === 3) {
+                // 判断是否还有更多历史记录
+                if (historyResponse.conversations.length === historyLimit) {
+                    // 可能还有更多历史记录
                     currentPage = 1; // 已经加载了第0页
+                    document.getElementById('load-more-history').classList.remove('hidden');
                 } else {
-                    // 所有消息都已加载
+                    // 所有消息都已加载完
                     hasMoreHistory = false;
                     document.getElementById('load-more-history').classList.add('hidden');
                 }
+            } else {
+                // 没有历史消息，显示"查看更多"按钮以防万一
+                document.getElementById('load-more-history').classList.remove('hidden');
             }
+        } else {
+            // 没有任何历史消息，保持欢迎消息显示
+            hasMoreHistory = false;
+            document.getElementById('load-more-history').classList.add('hidden');
         }
     } catch (error) {
         console.error('Failed to check conversation history:', error);
+        // 发生错误时也显示欢迎消息
+        document.getElementById('welcome-message').style.display = 'block';
+        document.getElementById('load-more-history').classList.add('hidden');
     }
 }
 
