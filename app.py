@@ -171,6 +171,19 @@ def init_db():
         )
     ''')
     
+    # 分享评论表
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS share_comments (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            share_id TEXT NOT NULL,
+            content_id INTEGER NOT NULL,
+            commenter_name TEXT,
+            content TEXT NOT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (content_id) REFERENCES content (id)
+        )
+    ''')
+    
     conn.commit()
     conn.close()
 
@@ -1486,6 +1499,305 @@ def view_shared_board(share_id):
                          permission_level=permission_level,
                          owner_name=owner_name,
                          items=items)
+
+# 分享内容管理API
+@app.route('/api/shared-content', methods=['POST'])
+def add_shared_content():
+    """在分享的看板中添加新内容（仅编辑权限）"""
+    data = request.get_json()
+    share_id = data.get('share_id')
+    title = data.get('title')
+    content = data.get('content')
+    category = data.get('category')
+    
+    if not all([share_id, title, category]):
+        return jsonify({'error': '缺少必要参数'}), 400
+    
+    conn = sqlite3.connect('memomate.db')
+    cursor = conn.cursor()
+    
+    try:
+        # 验证分享权限
+        cursor.execute('''
+            SELECT user_id, permission_level, is_active, expires_at
+            FROM board_shares
+            WHERE share_id = ?
+        ''', (share_id,))
+        
+        share_info = cursor.fetchone()
+        if not share_info:
+            return jsonify({'error': '分享链接不存在'}), 404
+        
+        user_id, permission_level, is_active, expires_at = share_info
+        
+        # 检查权限
+        if permission_level != 'edit':
+            return jsonify({'error': '没有编辑权限'}), 403
+        
+        if not is_active:
+            return jsonify({'error': '分享链接已被禁用'}), 403
+        
+        # 检查是否过期
+        if expires_at:
+            from datetime import datetime
+            expire_time = datetime.fromisoformat(expires_at)
+            if datetime.now() > expire_time:
+                return jsonify({'error': '分享链接已过期'}), 403
+        
+        # 添加内容
+        cursor.execute('''
+            INSERT INTO content (user_id, title, content, content_type, category, created_at)
+            VALUES (?, ?, ?, 'text', ?, CURRENT_TIMESTAMP)
+        ''', (user_id, title, content, category))
+        
+        conn.commit()
+        return jsonify({'success': True, 'id': cursor.lastrowid})
+        
+    except Exception as e:
+        return jsonify({'error': f'添加失败: {str(e)}'}), 500
+    finally:
+        conn.close()
+
+@app.route('/api/shared-content/<int:content_id>', methods=['PUT'])
+def update_shared_content(content_id):
+    """编辑分享看板中的内容（仅编辑权限）"""
+    data = request.get_json()
+    share_id = data.get('share_id')
+    title = data.get('title')
+    
+    if not all([share_id, title]):
+        return jsonify({'error': '缺少必要参数'}), 400
+    
+    conn = sqlite3.connect('memomate.db')
+    cursor = conn.cursor()
+    
+    try:
+        # 验证分享权限
+        cursor.execute('''
+            SELECT bs.user_id, bs.permission_level, bs.is_active, bs.expires_at
+            FROM board_shares bs
+            JOIN content c ON c.user_id = bs.user_id
+            WHERE bs.share_id = ? AND c.id = ?
+        ''', (share_id, content_id))
+        
+        share_info = cursor.fetchone()
+        if not share_info:
+            return jsonify({'error': '无效的分享链接或内容'}), 404
+        
+        user_id, permission_level, is_active, expires_at = share_info
+        
+        # 检查权限
+        if permission_level != 'edit':
+            return jsonify({'error': '没有编辑权限'}), 403
+        
+        if not is_active:
+            return jsonify({'error': '分享链接已被禁用'}), 403
+        
+        # 检查是否过期
+        if expires_at:
+            from datetime import datetime
+            expire_time = datetime.fromisoformat(expires_at)
+            if datetime.now() > expire_time:
+                return jsonify({'error': '分享链接已过期'}), 403
+        
+        # 更新内容
+        cursor.execute('''
+            UPDATE content 
+            SET title = ?, updated_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND user_id = ?
+        ''', (title, content_id, user_id))
+        
+        if cursor.rowcount > 0:
+            conn.commit()
+            return jsonify({'success': True})
+        else:
+            return jsonify({'error': '更新失败'}), 400
+        
+    except Exception as e:
+        return jsonify({'error': f'更新失败: {str(e)}'}), 500
+    finally:
+        conn.close()
+
+@app.route('/api/shared-content/<int:content_id>', methods=['DELETE'])
+def delete_shared_content(content_id):
+    """删除分享看板中的内容（仅编辑权限）"""
+    data = request.get_json()
+    share_id = data.get('share_id')
+    
+    if not share_id:
+        return jsonify({'error': '缺少分享ID'}), 400
+    
+    conn = sqlite3.connect('memomate.db')
+    cursor = conn.cursor()
+    
+    try:
+        # 验证分享权限
+        cursor.execute('''
+            SELECT bs.user_id, bs.permission_level, bs.is_active, bs.expires_at
+            FROM board_shares bs
+            JOIN content c ON c.user_id = bs.user_id
+            WHERE bs.share_id = ? AND c.id = ?
+        ''', (share_id, content_id))
+        
+        share_info = cursor.fetchone()
+        if not share_info:
+            return jsonify({'error': '无效的分享链接或内容'}), 404
+        
+        user_id, permission_level, is_active, expires_at = share_info
+        
+        # 检查权限
+        if permission_level != 'edit':
+            return jsonify({'error': '没有编辑权限'}), 403
+        
+        if not is_active:
+            return jsonify({'error': '分享链接已被禁用'}), 403
+        
+        # 检查是否过期
+        if expires_at:
+            from datetime import datetime
+            expire_time = datetime.fromisoformat(expires_at)
+            if datetime.now() > expire_time:
+                return jsonify({'error': '分享链接已过期'}), 403
+        
+        # 软删除内容
+        cursor.execute('''
+            UPDATE content 
+            SET is_deleted = 1, deleted_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND user_id = ?
+        ''', (content_id, user_id))
+        
+        if cursor.rowcount > 0:
+            conn.commit()
+            return jsonify({'success': True})
+        else:
+            return jsonify({'error': '删除失败'}), 400
+        
+    except Exception as e:
+        return jsonify({'error': f'删除失败: {str(e)}'}), 500
+    finally:
+        conn.close()
+
+# 分享评论API
+@app.route('/api/shared-comments', methods=['POST'])
+def add_shared_comment():
+    """为分享内容添加评论（评论和编辑权限）"""
+    data = request.get_json()
+    share_id = data.get('share_id')
+    item_id = data.get('item_id')
+    content = data.get('content')
+    commenter_name = data.get('commenter_name', '匿名用户')
+    
+    if not all([share_id, item_id, content]):
+        return jsonify({'error': '缺少必要参数'}), 400
+    
+    conn = sqlite3.connect('memomate.db')
+    cursor = conn.cursor()
+    
+    try:
+        # 验证分享权限
+        cursor.execute('''
+            SELECT permission_level, is_active, expires_at
+            FROM board_shares
+            WHERE share_id = ?
+        ''', (share_id,))
+        
+        share_info = cursor.fetchone()
+        if not share_info:
+            return jsonify({'error': '分享链接不存在'}), 404
+        
+        permission_level, is_active, expires_at = share_info
+        
+        # 检查权限（评论或编辑权限）
+        if permission_level not in ['comment', 'edit']:
+            return jsonify({'error': '没有评论权限'}), 403
+        
+        if not is_active:
+            return jsonify({'error': '分享链接已被禁用'}), 403
+        
+        # 检查是否过期
+        if expires_at:
+            from datetime import datetime
+            expire_time = datetime.fromisoformat(expires_at)
+            if datetime.now() > expire_time:
+                return jsonify({'error': '分享链接已过期'}), 403
+        
+        # 添加评论
+        cursor.execute('''
+            INSERT INTO share_comments (share_id, content_id, commenter_name, content)
+            VALUES (?, ?, ?, ?)
+        ''', (share_id, item_id, commenter_name, content))
+        
+        conn.commit()
+        return jsonify({'success': True, 'id': cursor.lastrowid})
+        
+    except Exception as e:
+        return jsonify({'error': f'添加评论失败: {str(e)}'}), 500
+    finally:
+        conn.close()
+
+@app.route('/api/shared-comments/<int:content_id>')
+def get_shared_comments(content_id):
+    """获取分享内容的评论"""
+    share_id = request.args.get('share_id')
+    
+    if not share_id:
+        return jsonify({'error': '缺少分享ID'}), 400
+    
+    conn = sqlite3.connect('memomate.db')
+    cursor = conn.cursor()
+    
+    try:
+        # 验证分享权限
+        cursor.execute('''
+            SELECT permission_level, is_active, expires_at
+            FROM board_shares
+            WHERE share_id = ?
+        ''', (share_id,))
+        
+        share_info = cursor.fetchone()
+        if not share_info:
+            return jsonify({'error': '分享链接不存在'}), 404
+        
+        permission_level, is_active, expires_at = share_info
+        
+        # 检查权限（至少需要评论权限）
+        if permission_level not in ['comment', 'edit']:
+            return jsonify([])  # 没有权限的用户看不到评论
+        
+        if not is_active:
+            return jsonify({'error': '分享链接已被禁用'}), 403
+        
+        # 检查是否过期
+        if expires_at:
+            from datetime import datetime
+            expire_time = datetime.fromisoformat(expires_at)
+            if datetime.now() > expire_time:
+                return jsonify({'error': '分享链接已过期'}), 403
+        
+        # 获取评论
+        cursor.execute('''
+            SELECT commenter_name, content, created_at
+            FROM share_comments
+            WHERE share_id = ? AND content_id = ?
+            ORDER BY created_at ASC
+        ''', (share_id, content_id))
+        
+        comments = cursor.fetchall()
+        
+        comment_list = []
+        for comment in comments:
+            comment_list.append({
+                'commenter_name': comment[0],
+                'content': comment[1],
+                'created_at': comment[2]
+            })
+        
+        return jsonify(comment_list)
+        
+    except Exception as e:
+        return jsonify({'error': f'获取评论失败: {str(e)}'}), 500
+    finally:
+        conn.close()
 
 if __name__ == '__main__':
     init_db()
