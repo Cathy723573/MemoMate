@@ -503,6 +503,85 @@
 }
 </style>
 
+<!-- 编辑内容模态框 -->
+<div id="edit-modal" class="fixed inset-0 bg-black/50 backdrop-blur-sm hidden items-center justify-center z-50">
+    <div class="bg-white rounded-2xl shadow-soft max-w-2xl w-full mx-4 overflow-hidden">
+        <!-- 编辑模态框头部 -->
+        <div class="flex items-center justify-between p-6 border-b border-border-light">
+            <h3 class="text-xl font-semibold text-text-primary">编辑内容</h3>
+            <button onclick="closeEditModal()" class="text-text-secondary hover:text-text-primary transition-colors">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+        
+        <!-- 编辑模态框内容 -->
+        <div class="p-6 space-y-4">
+            <!-- 标题 -->
+            <div>
+                <label class="block text-sm font-medium text-text-primary mb-2">标题</label>
+                <input type="text" id="edit-title" 
+                       class="w-full px-3 py-2 border border-border-light rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+                       placeholder="请输入标题">
+            </div>
+            
+            <!-- 内容 -->
+            <div>
+                <label class="block text-sm font-medium text-text-primary mb-2">内容</label>
+                <textarea id="edit-content" rows="6"
+                          class="w-full px-3 py-2 border border-border-light rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all resize-none"
+                          placeholder="请输入内容"></textarea>
+            </div>
+            
+            <!-- 优先级 -->
+            <div>
+                <label class="block text-sm font-medium text-text-primary mb-2">优先级</label>
+                <select id="edit-priority" 
+                        class="w-full px-3 py-2 border border-border-light rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all">
+                    <option value="1">低优先级</option>
+                    <option value="2">中优先级</option>
+                    <option value="3">高优先级</option>
+                </select>
+            </div>
+            
+            <!-- 截止日期和时间 -->
+            <div class="grid grid-cols-2 gap-4">
+                <div>
+                    <label class="block text-sm font-medium text-text-primary mb-2">截止日期</label>
+                    <input type="date" id="edit-due-date" 
+                           class="w-full px-3 py-2 border border-border-light rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-text-primary mb-2">截止时间</label>
+                    <input type="time" id="edit-due-time" 
+                           class="w-full px-3 py-2 border border-border-light rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all">
+                </div>
+            </div>
+            
+            <!-- 标签 -->
+            <div>
+                <label class="block text-sm font-medium text-text-primary mb-2">标签（用逗号分隔）</label>
+                <input type="text" id="edit-tags" 
+                       class="w-full px-3 py-2 border border-border-light rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+                       placeholder="例如：工作, 重要, 紧急">
+            </div>
+        </div>
+        
+        <!-- 编辑模态框底部 -->
+        <div class="border-t border-border-light p-6">
+            <div class="flex justify-end space-x-4">
+                <button onclick="closeEditModal()" 
+                        class="px-4 py-2 text-text-secondary border border-gray-300 rounded-lg hover:bg-gray-50 transition-all">
+                    取消
+                </button>
+                <button onclick="saveItemEdit()" 
+                        class="px-6 py-2 bg-gradient-primary text-white rounded-lg hover:shadow-hover transition-all">
+                    <i class="fas fa-save mr-2"></i>保存
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <script>
 let currentKanban = '';
 let currentCalendarView = 'day';
@@ -616,8 +695,8 @@ async function loadKanbanContent(type) {
                 content.innerHTML = `
                     <div class="text-center py-12">
                         <i class="fas fa-lock text-6xl text-red-500/30 mb-4"></i>
-                        <h3 class="text-lg font-semibold text-text-primary dark:text-gray-100 mb-2">保密区已锁定</h3>
-                        <p class="text-text-secondary dark:text-gray-300 mb-4">需要验证密码才能访问保密内容</p>
+                        <h3 class="text-lg font-semibold text-text-primary mb-2">保密区已锁定</h3>
+                        <p class="text-text-secondary mb-4">需要验证密码才能访问保密内容</p>
                         <button onclick="showVaultAuthModal()" 
                                 class="px-6 py-2 bg-gradient-primary text-white rounded-lg hover:shadow-hover transition-all">
                             <i class="fas fa-unlock mr-2"></i>解锁保密区
@@ -980,9 +1059,110 @@ function addNewItem() {
     showToast('请返回主页面通过AI助手添加内容');
 }
 
+// 全局变量存储当前编辑的项目ID
+let currentEditItemId = null;
+
 // 编辑项目
-function editItem(id) {
-    showToast('编辑功能开发中...');
+async function editItem(id) {
+    try {
+        // 获取项目详细信息
+        const response = await apiRequest(`/api/content/${id}`);
+        const item = response.content;
+        
+        // 存储当前编辑的项目ID
+        currentEditItemId = id;
+        
+        // 填充编辑表单
+        document.getElementById('edit-title').value = item.title || '';
+        document.getElementById('edit-content').value = item.content || '';
+        document.getElementById('edit-priority').value = item.priority || 1;
+        document.getElementById('edit-due-date').value = item.due_date || '';
+        document.getElementById('edit-due-time').value = item.due_time || '';
+        
+        // 处理标签（从JSON数组转换为逗号分隔的字符串）
+        let tags = '';
+        try {
+            const tagArray = JSON.parse(item.tags || '[]');
+            tags = Array.isArray(tagArray) ? tagArray.join(', ') : '';
+        } catch (e) {
+            tags = '';
+        }
+        document.getElementById('edit-tags').value = tags;
+        
+        // 显示编辑模态框
+        const modal = document.getElementById('edit-modal');
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+        
+    } catch (error) {
+        console.error('获取项目信息失败:', error);
+        showToast('获取项目信息失败', 'error');
+    }
+}
+
+// 关闭编辑模态框
+function closeEditModal() {
+    const modal = document.getElementById('edit-modal');
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+    currentEditItemId = null;
+}
+
+// 保存编辑
+async function saveItemEdit() {
+    if (!currentEditItemId) {
+        showToast('无效的项目ID', 'error');
+        return;
+    }
+    
+    try {
+        // 收集表单数据
+        const title = document.getElementById('edit-title').value.trim();
+        const content = document.getElementById('edit-content').value.trim();
+        const priority = parseInt(document.getElementById('edit-priority').value);
+        const dueDate = document.getElementById('edit-due-date').value;
+        const dueTime = document.getElementById('edit-due-time').value;
+        const tagsInput = document.getElementById('edit-tags').value.trim();
+        
+        // 处理标签（从逗号分隔的字符串转换为数组）
+        const tags = tagsInput ? tagsInput.split(',').map(tag => tag.trim()).filter(tag => tag) : [];
+        
+        // 验证必填字段
+        if (!title && !content) {
+            showToast('标题和内容不能都为空', 'error');
+            return;
+        }
+        
+        // 发送更新请求
+        const response = await apiRequest(`/api/content/${currentEditItemId}`, {
+            method: 'PUT',
+            body: JSON.stringify({
+                title: title || content.substring(0, 20),
+                content: content,
+                priority: priority,
+                due_date: dueDate || null,
+                due_time: dueTime || null,
+                tags: JSON.stringify(tags)
+            })
+        });
+        
+        if (response.success) {
+            showToast('保存成功', 'success');
+            closeEditModal();
+            
+            // 刷新看板内容
+            if (currentKanban) {
+                await loadKanbanContent(currentKanban);
+                await updateKanbanStats();
+            }
+        } else {
+            showToast(response.error || '保存失败', 'error');
+        }
+        
+    } catch (error) {
+        console.error('保存失败:', error);
+        showToast('保存失败', 'error');
+    }
 }
 
 // 删除项目 -> 回收站
@@ -1340,7 +1520,7 @@ async function renderTodoCompletionTabs() {
     if (!todoTabs) {
         todoTabs = document.createElement('div');
         todoTabs.id = 'todo-completion-tabs';
-        todoTabs.className = 'mb-4 flex items-center justify-center bg-gray-100 dark:bg-gray-700 rounded-lg p-1';
+        todoTabs.className = 'mb-4 flex items-center justify-center bg-gray-100 rounded-lg p-1';
         const content = document.getElementById('kanban-content');
         content.parentElement.insertBefore(todoTabs, content);
     }
@@ -1348,8 +1528,8 @@ async function renderTodoCompletionTabs() {
     const tabBtn = (filter, label, icon, active) => `
         <button 
             class="flex-1 px-4 py-2 rounded-md text-sm font-medium transition-all duration-200 ${active ? 
-                'bg-white dark:bg-gray-600 text-blue-600 dark:text-blue-400 shadow-sm' : 
-                'text-gray-600 dark:text-gray-300 hover:text-blue-600 dark:hover:text-blue-400'
+                'bg-white text-blue-600 shadow-sm' : 
+                'text-gray-600 hover:text-blue-600'
             }" 
             onclick="selectTodoCompletionFilter('${filter}')">
             <i class="fas ${icon} mr-2"></i>${label}
@@ -1670,13 +1850,13 @@ function showVaultAuthModal() {
         generatePasswordVerifyForm() : generatePasswordSetupForm();
     
     modal.innerHTML = `
-        <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-soft max-w-md w-full mx-4 overflow-hidden">
-            <div class="flex items-center justify-between p-6 border-b border-border-light dark:border-gray-600">
-                <h3 class="text-lg font-semibold text-text-primary dark:text-gray-100">
+        <div class="bg-white rounded-2xl shadow-soft max-w-md w-full mx-4 overflow-hidden">
+            <div class="flex items-center justify-between p-6 border-b border-border-light">
+                <h3 class="text-lg font-semibold text-text-primary">
                     <i class="fas fa-shield-alt mr-2 text-red-500"></i>
                     保密区验证
                 </h3>
-                <button onclick="closeVaultAuthModal()" class="text-text-secondary dark:text-gray-400 hover:text-text-primary dark:hover:text-gray-200 transition-colors">
+                <button onclick="closeVaultAuthModal()" class="text-text-secondary hover:text-text-primary transition-colors">
                     <i class="fas fa-times"></i>
                 </button>
             </div>
@@ -1698,28 +1878,28 @@ function generatePasswordVerifyForm() {
     return `
         <div class="p-6">
             <div class="mb-4">
-                <p class="text-text-secondary dark:text-gray-300 text-sm mb-3">
+                <p class="text-text-secondary text-sm mb-3">
                     请输入保密区密码以访问加密内容
                 </p>
                 ${vaultAuthStatus.hint ? `
-                    <div class="bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-700 rounded-lg p-3 mb-3">
-                        <p class="text-blue-800 dark:text-blue-200 text-sm">
+                    <div class="bg-blue-50 border border-blue-200 rounded-lg p-3 mb-3">
+                        <p class="text-blue-800 text-sm">
                             <i class="fas fa-lightbulb mr-1"></i>
                             密码提示：${vaultAuthStatus.hint}
                         </p>
                     </div>
                 ` : ''}
                 <input type="password" id="vault-password" placeholder="保密区密码" 
-                       class="w-full px-4 py-3 border border-border-light dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+                       class="w-full px-4 py-3 border border-border-light rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
                        onkeypress="handleVaultPasswordEnter(event)">
             </div>
             <div class="flex justify-between items-center">
-                <button onclick="showVaultResetModal()" class="text-sm text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 transition-colors">
+                <button onclick="showVaultResetModal()" class="text-sm text-blue-600 hover:text-blue-800 transition-colors">
                     忘记密码？
                 </button>
                 <div class="flex space-x-3">
                     <button onclick="closeVaultAuthModal()" 
-                            class="px-4 py-2 text-text-secondary dark:text-gray-400 hover:text-text-primary dark:hover:text-gray-200 transition-colors">
+                            class="px-4 py-2 text-text-secondary hover:text-text-primary transition-colors">
                         取消
                     </button>
                     <button onclick="verifyVaultPassword()" 
@@ -1737,19 +1917,19 @@ function generatePasswordSetupForm() {
     return `
         <div class="p-6">
             <div class="mb-4">
-                <p class="text-text-secondary dark:text-gray-300 text-sm mb-4">
+                <p class="text-text-secondary text-sm mb-4">
                     首次访问保密区，请设置访问密码
                 </p>
                 <div class="space-y-3">
                     <input type="password" id="new-vault-password" placeholder="设置密码（至少4位）" 
-                           class="w-full px-4 py-3 border border-border-light dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all">
+                           class="w-full px-4 py-3 border border-border-light rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all">
                     <input type="text" id="vault-password-hint" placeholder="密码提示（可选）" 
-                           class="w-full px-4 py-3 border border-border-light dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all">
+                           class="w-full px-4 py-3 border border-border-light rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all">
                 </div>
             </div>
             <div class="flex justify-end space-x-3">
                 <button onclick="closeVaultAuthModal()" 
-                        class="px-4 py-2 text-text-secondary dark:text-gray-400 hover:text-text-primary dark:hover:text-gray-200 transition-colors">
+                        class="px-4 py-2 text-text-secondary hover:text-text-primary transition-colors">
                     取消
                 </button>
                 <button onclick="setVaultPassword()" 
@@ -1850,33 +2030,33 @@ function showVaultResetModal() {
     modal.className = 'fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50';
     
     modal.innerHTML = `
-        <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-soft max-w-md w-full mx-4 overflow-hidden">
-            <div class="flex items-center justify-between p-6 border-b border-border-light dark:border-gray-600">
-                <h3 class="text-lg font-semibold text-text-primary dark:text-gray-100">
+        <div class="bg-white rounded-2xl shadow-soft max-w-md w-full mx-4 overflow-hidden">
+            <div class="flex items-center justify-between p-6 border-b border-border-light">
+                <h3 class="text-lg font-semibold text-text-primary">
                     <i class="fas fa-key mr-2 text-yellow-500"></i>
                     重置保密区密码
                 </h3>
-                <button onclick="closeVaultResetModal()" class="text-text-secondary dark:text-gray-400 hover:text-text-primary dark:hover:text-gray-200 transition-colors">
+                <button onclick="closeVaultResetModal()" class="text-text-secondary hover:text-text-primary transition-colors">
                     <i class="fas fa-times"></i>
                 </button>
             </div>
             <div class="p-6">
                 <div class="mb-4">
-                    <p class="text-text-secondary dark:text-gray-300 text-sm mb-4">
+                    <p class="text-text-secondary text-sm mb-4">
                         请输入您的登录密码来重置保密区密码
                     </p>
                     <div class="space-y-3">
                         <input type="password" id="reset-login-password" placeholder="登录密码" 
-                               class="w-full px-4 py-3 border border-border-light dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all">
+                               class="w-full px-4 py-3 border border-border-light rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all">
                         <input type="password" id="reset-new-password" placeholder="新的保密区密码（至少4位）" 
-                               class="w-full px-4 py-3 border border-border-light dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all">
+                               class="w-full px-4 py-3 border border-border-light rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all">
                         <input type="text" id="reset-password-hint" placeholder="新的密码提示（可选）" 
-                               class="w-full px-4 py-3 border border-border-light dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all">
+                               class="w-full px-4 py-3 border border-border-light rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all">
                     </div>
                 </div>
                 <div class="flex justify-end space-x-3">
                     <button onclick="closeVaultResetModal()" 
-                            class="px-4 py-2 text-text-secondary dark:text-gray-400 hover:text-text-primary dark:hover:text-gray-200 transition-colors">
+                            class="px-4 py-2 text-text-secondary hover:text-text-primary transition-colors">
                         取消
                     </button>
                     <button onclick="resetVaultPassword()" 

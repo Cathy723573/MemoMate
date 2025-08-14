@@ -7,7 +7,6 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
         tailwind.config = {
-            darkMode: 'class',
             theme: {
                 extend: {
                     colors: {
@@ -44,10 +43,7 @@
             border: 1px solid rgba(255, 255, 255, 0.2);
         }
         
-        .dark .glass-effect {
-            background: rgba(31, 41, 55, 0.85);
-            border: 1px solid rgba(75, 85, 99, 0.2);
-        }
+
         
         .gradient-text {
             background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
@@ -74,29 +70,21 @@
             border: 1px solid #e2e8f0;
         }
         
-        .dark .chat-bubble-ai {
-            background: linear-gradient(135deg, #374151 0%, #4b5563 100%);
-            border: 1px solid #6b7280;
-            color: #f9fafb;
-        }
+
         
         .kanban-card {
             background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
             transition: all 0.3s ease;
         }
         
-        .dark .kanban-card {
-            background: linear-gradient(135deg, #374151 0%, #4b5563 100%);
-        }
+
         
         .kanban-card:hover {
             transform: translateY(-2px);
             box-shadow: 0 8px 30px rgba(0, 0, 0, 0.12);
         }
         
-        .dark .kanban-card:hover {
-            box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4);
-        }
+
         
         .nav-tab {
             padding: 8px 16px;
@@ -111,9 +99,7 @@
             position: relative;
         }
         
-        .dark .nav-tab {
-            color: #9ca3af;
-        }
+
         
         .nav-tab:hover {
             color: #1e293b;
@@ -121,10 +107,7 @@
             text-decoration: none;
         }
         
-        .dark .nav-tab:hover {
-            color: #f9fafb;
-            background: rgba(75, 85, 99, 0.5);
-        }
+
         
         .nav-tab.active {
             color: #ffffff;
@@ -137,88 +120,22 @@
             background: linear-gradient(135deg, #5b6ae8 0%, #6d3f9a 100%);
         }
         
-        /* 主题切换按钮 */
-        .theme-toggle {
-            position: relative;
-            width: 60px;
-            height: 30px;
-            background: #e5e7eb;
-            border-radius: 15px;
-            cursor: pointer;
-            transition: all 0.3s ease;
-        }
-        
-        .dark .theme-toggle {
-            background: #4b5563;
-        }
-        
-        .theme-toggle::before {
-            content: '';
-            position: absolute;
-            top: 3px;
-            left: 3px;
-            width: 24px;
-            height: 24px;
-            background: white;
-            border-radius: 50%;
-            transition: all 0.3s ease;
-            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
-        }
-        
-        .dark .theme-toggle::before {
-            transform: translateX(30px);
-            background: #1f2937;
-        }
-        
-        /* 主题图标 */
-        .theme-icon {
-            position: absolute;
-            top: 50%;
-            transform: translateY(-50%);
-            font-size: 12px;
-            transition: all 0.3s ease;
-        }
-        
-        .theme-icon.sun {
-            left: 8px;
-            color: #fbbf24;
-            opacity: 1;
-        }
-        
-        .theme-icon.moon {
-            right: 8px;
-            color: #60a5fa;
-            opacity: 0;
-        }
-        
-        .dark .theme-icon.sun {
-            opacity: 0;
-        }
-        
-        .dark .theme-icon.moon {
-            opacity: 1;
-        }
+
     </style>
 </head>
-<body class="bg-gradient-to-br from-indigo-50 via-white to-cyan-50 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900 min-h-screen dark:text-gray-100 transition-colors duration-300">
+<body class="bg-gradient-to-br from-indigo-50 via-white to-cyan-50 min-h-screen transition-colors duration-300">
     <!-- 导航栏 -->
     <nav class="glass-effect sticky top-0 z-50 border-b border-white/20">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div class="flex justify-between items-center h-16">
                 <div class="flex items-center space-x-4">
-                    <img src="/static/robot-logo.svg" alt="记己人Logo" class="w-10 h-10 rounded-lg" />
+                    <img src="/static/logo.png" alt="记己人Logo" class="w-10 h-10 rounded-lg" />
                     <h1 class="text-xl font-bold gradient-text">记己人 MemoMate</h1>
                 </div>
                 
                 <div class="flex items-center space-x-2 md:space-x-4">
                     {% if session.user_id %}
-                    <!-- 主题切换按钮 -->
-                    <div class="theme-toggle" onclick="toggleTheme()" title="切换主题">
-                        <i class="fas fa-sun theme-icon sun"></i>
-                        <i class="fas fa-moon theme-icon moon"></i>
-                    </div>
-                    
-                    <span class="text-text-secondary dark:text-gray-300 hidden md:block">欢迎，{{ session.username }}</span>
+                    <span class="text-text-secondary hidden md:block">欢迎，{{ session.username }}</span>
                     
                     <!-- 导航标签 -->
                     <div class="flex items-center space-x-1 bg-white/30 rounded-lg p-1">
@@ -268,30 +185,7 @@
 
 
     <script>
-        // 主题管理
-        function initTheme() {
-            // 从localStorage获取保存的主题，默认为light
-            const savedTheme = localStorage.getItem('theme') || 'light';
-            setTheme(savedTheme);
-        }
-        
-        function setTheme(theme) {
-            if (theme === 'dark') {
-                document.documentElement.classList.add('dark');
-            } else {
-                document.documentElement.classList.remove('dark');
-            }
-            localStorage.setItem('theme', theme);
-        }
-        
-        function toggleTheme() {
-            const currentTheme = document.documentElement.classList.contains('dark') ? 'dark' : 'light';
-            const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
-            setTheme(newTheme);
-        }
-        
-        // 页面加载时初始化主题
-        document.addEventListener('DOMContentLoaded', initTheme);
+
         
         // Toast 通知功能
         function showToast(message, type = 'success') {
@@ -302,11 +196,11 @@
             
             // 设置不同类型的样式
             if (type === 'success') {
-                toast.className = 'fixed top-20 right-4 bg-white dark:bg-gray-800 border border-green-200 dark:border-green-600 text-green-800 dark:text-green-200 px-4 py-3 rounded-lg shadow-soft transform translate-x-0 transition-transform duration-300 z-50';
+                toast.className = 'fixed top-20 right-4 bg-white border border-green-200 text-green-800 px-4 py-3 rounded-lg shadow-soft transform translate-x-0 transition-transform duration-300 z-50';
             } else if (type === 'error') {
-                toast.className = 'fixed top-20 right-4 bg-white dark:bg-gray-800 border border-red-200 dark:border-red-600 text-red-800 dark:text-red-200 px-4 py-3 rounded-lg shadow-soft transform translate-x-0 transition-transform duration-300 z-50';
+                toast.className = 'fixed top-20 right-4 bg-white border border-red-200 text-red-800 px-4 py-3 rounded-lg shadow-soft transform translate-x-0 transition-transform duration-300 z-50';
             } else if (type === 'warning') {
-                toast.className = 'fixed top-20 right-4 bg-white dark:bg-gray-800 border border-yellow-200 dark:border-yellow-600 text-yellow-800 dark:text-yellow-200 px-4 py-3 rounded-lg shadow-soft transform translate-x-0 transition-transform duration-300 z-50';
+                toast.className = 'fixed top-20 right-4 bg-white border border-yellow-200 text-yellow-800 px-4 py-3 rounded-lg shadow-soft transform translate-x-0 transition-transform duration-300 z-50';
             }
             
             // 3秒后自动隐藏

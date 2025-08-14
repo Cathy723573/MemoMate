@@ -178,7 +178,9 @@ async function sendMessage() {
         
         // 始终显示标签选择界面，不管AI是否建议了标签
         const suggestedTags = (response.classification && response.classification.tags) ? response.classification.tags : [];
-        showInlineTagSelection(suggestedTags, response.content_id, response.response);
+        if (typeof showInlineTagSelection === 'function') {
+            showInlineTagSelection(suggestedTags, response.content_id, response.response);
+        }
         
         // 更新统计数据
         updateStats();
@@ -744,11 +746,15 @@ function showInlineTagSelection(suggestedTags, contentId, aiResponse) {
     `;
     
     // 将标签选择界面添加到聊天区域
-    const chatContainer = document.getElementById('chat-container');
-    chatContainer.insertAdjacentHTML('beforeend', tagSelectionHTML);
+    const chatContainer = document.getElementById('chat-history');
+    if (chatContainer) {
+        chatContainer.insertAdjacentHTML('beforeend', tagSelectionHTML);
+    }
     
     // 滚动到底部
-    chatContainer.scrollTop = chatContainer.scrollHeight;
+    if (chatContainer) {
+        chatContainer.scrollTop = chatContainer.scrollHeight;
+    }
     
     // 初始化标签集合
     window[`selectedTags_${tagSelectionId}`] = new Set();
@@ -1065,9 +1071,11 @@ async function saveInlineSelectedTags(contentId, tagSelectionId) {
                         </div>
                     </div>
                 `;
-                const chatContainer = document.getElementById('chat-container');
-                chatContainer.insertAdjacentHTML('beforeend', confirmationHTML);
-                chatContainer.scrollTop = chatContainer.scrollHeight;
+                const chatContainer = document.getElementById('chat-history');
+                if (chatContainer) {
+                    chatContainer.insertAdjacentHTML('beforeend', confirmationHTML);
+                    chatContainer.scrollTop = chatContainer.scrollHeight;
+                }
             }
             
             showToast('标签已保存');

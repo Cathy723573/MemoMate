@@ -376,7 +376,11 @@ def try_classify_with_api(content, api_provider, api_key, text_model):
 - tags最多3个，提取关键信息
 - priority: 1(低) 2(中) 3(高)，根据紧急程度判断
 - due_date和due_time只在有明确时间信息时填写，格式严格按照示例
-- 如果没有时间信息，due_date和due_time设为null"""
+- 如果没有时间信息，due_date和due_time设为null
+- 对于相对时间（如"明天"、"后天"、"下周"），请基于当前日期计算绝对日期
+- "明天"指当前日期+1天，"后天"指当前日期+2天
+- "上午"对应09:00，"下午"对应14:00，"晚上"对应19:00
+- 具体时间点如"5点"需要结合上下文确定是上午还是下午"""
         
         if api_provider == 'dashscope':
             headers = {
@@ -603,6 +607,7 @@ def recycle():
         return redirect(url_for('login'))
     return render_template('recycle.html')
 
+
 @app.route('/config', methods=['GET', 'POST'])
 def config():
     if 'user_id' not in session:
@@ -828,10 +833,11 @@ def chat():
         response_parts.append(f"📅 截止时间：{due_text}")
     
     # 根据双存情况调整提示
-    if classification.get('category') == 'todo':
-        response_parts.append('📌 已同步到【日历】')
-    elif classification.get('category') == 'calendar':
-        response_parts.append('📌 已同步到【待办事项】')
+    if duplicate_category:
+        if classification.get('category') == 'todo':
+            response_parts.append('📌 已同步到【日历】')
+        elif classification.get('category') == 'calendar':
+            response_parts.append('📌 已同步到【待办事项】')
     response_text = '\n'.join(response_parts)
     
     # 保存对话历史
@@ -912,6 +918,8 @@ def get_content_by_category(category):
         
         print(f"为用户 {session['user_id']} 加载类别 '{category}' 的内容，共 {len(content)} 条记录")
         
+
+        
     except sqlite3.Error as e:
         print(f"数据库查询错误: {e}")
         return jsonify({'error': '数据库查询失败'}), 500
@@ -928,7 +936,7 @@ def get_content_by_category(category):
                     tags = []
             
             # 修复字段索引映射（基于实际数据库结构）
-            # 字段顺序：id, user_id, title, content, content_type, category, tags, priority, due_date, due_time, is_completed, file_path, is_encrypted, shared_with, created_at, updated_at
+            # 实际字段顺序：id, user_id, title, content, content_type, category, tags, file_path, is_encrypted, shared_with, created_at, updated_at, due_date, due_time, priority, is_completed, completed_at, sub_category, is_deleted, deleted_at
             content_list.append({
                 'id': item[0],
                 'title': item[2] if item[2] else (item[3][:20] if item[3] else '无标题'),
@@ -936,13 +944,13 @@ def get_content_by_category(category):
                 'content_type': item[4] or 'text',
                 'category': item[5] or 'default',
                 'tags': tags,
-                'priority': item[7] if item[7] is not None else 1,  # priority在索引7
-                'due_date': item[8],  # due_date在索引8
-                'due_time': item[9],  # due_time在索引9
-                'is_completed': bool(item[10]) if item[10] is not None else False,  # is_completed在索引10
-                'file_path': item[11] or '',  # file_path在索引11
-                'created_at': item[14],  # created_at在索引14
-                'sub_category': item[16] if len(item) > 16 else ''
+                'priority': item[14] if item[14] is not None else 1,  # priority在索引14
+                'due_date': item[12],  # due_date在索引12
+                'due_time': item[13],  # due_time在索引13
+                'is_completed': bool(item[15]) if item[15] is not None else False,  # is_completed在索引15
+                'file_path': item[7] or '',  # file_path在索引7
+                'created_at': item[10],  # created_at在索引10
+                'sub_category': item[17] if len(item) > 17 else ''
             })
         except (IndexError, TypeError) as e:
             print(f"处理内容项时出错: {e}, item: {item}")
@@ -1149,12 +1157,12 @@ def search_content():
                 'content_type': item[4] or 'text',
                 'category': item[5] or 'default',
                 'tags': tags,
-                'priority': item[7] if item[7] is not None else 1,
-                'due_date': item[8],
-                'due_time': item[9],
-                'is_completed': bool(item[10]) if item[10] is not None else False,
-                'file_path': item[11] or '',
-                'created_at': item[14]  # created_at在索引14
+                'priority': item[14] if item[14] is not None else 1,  # priority在索引14
+                'due_date': item[12],  # due_date在索引12
+                'due_time': item[13],  # due_time在索引13
+                'is_completed': bool(item[15]) if item[15] is not None else False,  # is_completed在索引15
+                'file_path': item[7] or '',  # file_path在索引7
+                'created_at': item[10]  # created_at在索引10
             })
         except (IndexError, TypeError) as e:
             print(f"处理搜索结果时出错: {e}, item: {item}")
@@ -1351,6 +1359,115 @@ def toggle_todo():
     else:
         conn.close()
         return jsonify({'error': '操作失败'}), 400
+
+@app.route('/api/content/<int:content_id>', methods=['GET'])
+def get_content_by_id(content_id):
+    """获取单个内容项的详细信息"""
+    if 'user_id' not in session:
+        return jsonify({'error': '未登录'}), 401
+    
+    conn = sqlite3.connect('memomate.db')
+    cursor = conn.cursor()
+    
+    try:
+        # 获取内容详情
+        cursor.execute('''
+            SELECT id, user_id, title, content, content_type, category, tags,
+                   priority, due_date, due_time, is_completed, file_path,
+                   is_encrypted, shared_with, created_at, updated_at, sub_category
+            FROM content 
+            WHERE id = ? AND user_id = ? AND (is_deleted IS NULL OR is_deleted = 0)
+        ''', (content_id, session['user_id']))
+        
+        item = cursor.fetchone()
+        if not item:
+            return jsonify({'error': '内容不存在或无权限'}), 404
+        
+        # 解析标签
+        tags = []
+        if item[6]:
+            try:
+                tags = json.loads(item[6])
+            except json.JSONDecodeError:
+                tags = []
+        
+        content_data = {
+            'id': item[0],
+            'title': item[2] or '',
+            'content': item[3] or '',
+            'content_type': item[4] or 'text',
+            'category': item[5] or 'default',
+            'tags': tags,
+            'priority': item[14] if item[14] is not None else 1,  # priority在索引14
+            'due_date': item[12],  # due_date在索引12
+            'due_time': item[13],  # due_time在索引13
+            'is_completed': bool(item[15]) if item[15] is not None else False,  # is_completed在索引15
+            'file_path': item[7] or '',  # file_path在索引7
+            'created_at': item[10],  # created_at在索引10
+            'updated_at': item[11],  # updated_at在索引11
+            'sub_category': item[17] if len(item) > 17 else ''  # sub_category在索引17
+        }
+        
+        return jsonify({'success': True, 'content': content_data})
+        
+    except Exception as e:
+        print(f"获取内容错误: {e}")
+        return jsonify({'error': '获取失败'}), 500
+    finally:
+        conn.close()
+
+@app.route('/api/content/<int:content_id>', methods=['PUT'])
+def update_content_by_id(content_id):
+    """更新内容项的完整信息"""
+    if 'user_id' not in session:
+        return jsonify({'error': '未登录'}), 401
+    
+    data = request.get_json()
+    title = data.get('title', '').strip()
+    content = data.get('content', '').strip()
+    priority = data.get('priority', 1)
+    due_date = data.get('due_date') or None
+    due_time = data.get('due_time') or None
+    tags = data.get('tags', '[]')
+    
+    # 验证必填字段
+    if not title and not content:
+        return jsonify({'error': '标题和内容不能都为空'}), 400
+    
+    conn = sqlite3.connect('memomate.db')
+    cursor = conn.cursor()
+    
+    try:
+        # 验证内容所有权
+        cursor.execute('''
+            SELECT id FROM content 
+            WHERE id = ? AND user_id = ? AND (is_deleted IS NULL OR is_deleted = 0)
+        ''', (content_id, session['user_id']))
+        
+        if not cursor.fetchone():
+            return jsonify({'error': '内容不存在或无权限'}), 404
+        
+        # 更新内容 - 使用Python time包获取当前时间
+        current_time = datetime.fromtimestamp(time.time()).strftime('%Y-%m-%d %H:%M:%S')
+        cursor.execute('''
+            UPDATE content 
+            SET title = ?, content = ?, priority = ?, due_date = ?, due_time = ?, 
+                tags = ?, updated_at = ?
+            WHERE id = ? AND user_id = ?
+        ''', (title or content[:20], content, priority, due_date, due_time, 
+              tags, current_time, content_id, session['user_id']))
+        
+        if cursor.rowcount > 0:
+            conn.commit()
+            return jsonify({'success': True, 'message': '更新成功'})
+        else:
+            return jsonify({'error': '更新失败'}), 400
+        
+    except Exception as e:
+        print(f"更新内容错误: {e}")
+        return jsonify({'error': '更新失败'}), 500
+    finally:
+        conn.close()
 
 @app.route('/api/content/update-tags', methods=['POST'])
 def update_content_tags():

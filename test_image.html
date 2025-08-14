@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>图片测试页面</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100">
+    <div class="container mx-auto p-8">
+        <h1 class="text-2xl font-bold mb-6">图片显示测试</h1>
+        
+        <div class="mb-4">
+            <button onclick="testImages()" class="bg-blue-500 text-white px-4 py-2 rounded">测试图片加载</button>
+            <button onclick="clearConsole()" class="bg-gray-500 text-white px-4 py-2 rounded ml-2">清空控制台</button>
+        </div>
+        
+        <div id="result" class="grid grid-cols-2 gap-4"></div>
+        
+        <div id="debug" class="mt-6 bg-gray-800 text-green-400 p-4 rounded font-mono text-sm"></div>
+    </div>
+    
+    <script>
+        function clearConsole() {
+            document.getElementById('debug').innerHTML = '';
+            document.getElementById('result').innerHTML = '';
+        }
+        
+        function log(message) {
+            const debug = document.getElementById('debug');
+            debug.innerHTML += message + '\n';
+            console.log(message);
+        }
+        
+        async function testImages() {
+            try {
+                log('开始获取图片数据...');
+                const response = await fetch('/api/content/images');
+                const data = await response.json();
+                
+                log(`获取到 ${data.length} 张图片`);
+                
+                const resultDiv = document.getElementById('result');
+                resultDiv.innerHTML = '';
+                
+                data.forEach((item, index) => {
+                    log(`图片 ${index + 1}: ID=${item.id}, file_path="${item.file_path}", created_at="${item.created_at}"`);
+                    
+                    // 构建图片URL
+                    const imageUrl = item.file_path.startsWith('/') ? item.file_path : '/' + item.file_path;
+                    log(`构建的URL: ${imageUrl}`);
+                    
+                    // 创建图片卡片
+                    const card = document.createElement('div');
+                    card.className = 'bg-white p-4 rounded shadow';
+                    card.innerHTML = `
+                        <h3 class="font-bold mb-2">图片 ${index + 1}</h3>
+                        <p class="text-sm text-gray-600 mb-2">ID: ${item.id}</p>
+                        <p class="text-sm text-gray-600 mb-2">路径: ${item.file_path}</p>
+                        <p class="text-sm text-gray-600 mb-2">URL: ${imageUrl}</p>
+                        <img src="${imageUrl}" 
+                             alt="${item.title || '测试图片'}" 
+                             class="w-full max-h-40 object-cover rounded border"
+                             onload="logImageLoad('${item.id}', '${imageUrl}')"
+                             onerror="logImageError('${item.id}', '${imageUrl}')" />
+                    `;
+                    resultDiv.appendChild(card);
+                });
+                
+            } catch (error) {
+                log(`错误: ${error.message}`);
+            }
+        }
+        
+        function logImageLoad(id, url) {
+            log(`✅ 图片 ${id} 加载成功: ${url}`);
+        }
+        
+        function logImageError(id, url) {
+            log(`❌ 图片 ${id} 加载失败: ${url}`);
+        }
+        
+        // 自动开始测试
+        window.onload = function() {
+            testImages();
+        };
+    </script>
+</body>
+</html>
