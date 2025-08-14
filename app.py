@@ -2,6 +2,7 @@ import os
 import json
 import sqlite3
 import requests
+import time
 from datetime import datetime
 from flask import Flask, render_template, request, jsonify, session, redirect, url_for
 from werkzeug.utils import secure_filename
@@ -43,6 +44,18 @@ def init_db():
             cursor.execute('UPDATE users SET role = "admin" WHERE id = 1')
     except sqlite3.Error as e:
         print(f"尝试为 users 添加 role 字段失败: {e}")
+    
+    # 为用户添加保密区密码相关字段
+    try:
+        cursor.execute("PRAGMA table_info(users)")
+        columns = [row[1] for row in cursor.fetchall()]
+        if 'vault_password_hash' not in columns:
+            cursor.execute('ALTER TABLE users ADD COLUMN vault_password_hash TEXT')
+        if 'vault_password_hint' not in columns:
+            cursor.execute('ALTER TABLE users ADD COLUMN vault_password_hint TEXT')
+
+    except sqlite3.Error as e:
+        print(f"尝试为 users 添加保密区密码字段失败: {e}")
     
     # 配置表
     cursor.execute('''
@@ -727,13 +740,15 @@ def chat():
     conn = sqlite3.connect('memomate.db')
     cursor = conn.cursor()
     
-    # 构建插入SQL
+    # 构建插入SQL - 使用Python time包获取当前时间
+    current_time = datetime.fromtimestamp(time.time()).strftime('%Y-%m-%d %H:%M:%S')
     is_encrypted = True if classification.get('category') == 'password' else False
     cursor.execute('''
         INSERT INTO content (
             user_id, title, content, content_type, category, tags,
-            due_date, due_time, priority, is_encrypted, sub_category
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            due_date, due_time, priority, is_encrypted, sub_category,
+            created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ''', (
         session['user_id'],
         classification.get('title', message[:20]),
@@ -745,7 +760,9 @@ def chat():
         classification.get('due_time'),
         classification.get('priority', 1),
         1 if is_encrypted else 0,
-        forced_sub_category
+        forced_sub_category,
+        current_time,
+        current_time
     ))
 
     content_id = cursor.lastrowid
@@ -760,8 +777,9 @@ def chat():
         cursor.execute('''
             INSERT INTO content (
                 user_id, title, content, content_type, category, tags,
-                due_date, due_time, priority, is_encrypted, sub_category
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                due_date, due_time, priority, is_encrypted, sub_category,
+                created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ''', (
             session['user_id'],
             classification.get('title', message[:20]),
@@ -773,7 +791,9 @@ def chat():
             classification.get('due_time'),
             classification.get('priority', 1),
             0,
-            None
+            None,
+            current_time,
+            current_time
         ))
     
     # 生成友好的回复消息
@@ -864,6 +884,11 @@ def get_content_by_category(category):
     if 'user_id' not in session:
         return jsonify({'error': '未登录'}), 401
     
+    # 保密区需要密码验证
+    if category == 'password':
+        if not session.get('vault_unlocked'):
+            return jsonify({'error': '需要验证保密区密码', 'require_vault_auth': True}), 403
+    
     try:
         conn = sqlite3.connect('memomate.db')
         cursor = conn.cursor()
@@ -903,6 +928,7 @@ def get_content_by_category(category):
                     tags = []
             
             # 修复字段索引映射（基于实际数据库结构）
+            # 字段顺序：id, user_id, title, content, content_type, category, tags, priority, due_date, due_time, is_completed, file_path, is_encrypted, shared_with, created_at, updated_at
             content_list.append({
                 'id': item[0],
                 'title': item[2] if item[2] else (item[3][:20] if item[3] else '无标题'),
@@ -910,12 +936,12 @@ def get_content_by_category(category):
                 'content_type': item[4] or 'text',
                 'category': item[5] or 'default',
                 'tags': tags,
-                'priority': item[8] if item[8] is not None else 1,  # 修复：priority在索引8
-                'due_date': item[9],  # due_date在索引9
-                'due_time': item[12],  # due_time在索引12
-                'is_completed': bool(item[14]) if item[14] is not None else False,  # 修复：is_completed在索引14
-                'file_path': item[7] or '',  # 修复：file_path在索引7
-                'created_at': item[10],  # 修复：created_at在索引10
+                'priority': item[7] if item[7] is not None else 1,  # priority在索引7
+                'due_date': item[8],  # due_date在索引8
+                'due_time': item[9],  # due_time在索引9
+                'is_completed': bool(item[10]) if item[10] is not None else False,  # is_completed在索引10
+                'file_path': item[11] or '',  # file_path在索引11
+                'created_at': item[14],  # created_at在索引14
                 'sub_category': item[16] if len(item) > 16 else ''
             })
         except (IndexError, TypeError) as e:
@@ -968,10 +994,12 @@ def set_content_subcategory():
         return jsonify({'error': '缺少内容ID'}), 400
     conn = sqlite3.connect('memomate.db')
     cursor = conn.cursor()
+    # 使用Python time包获取当前时间
+    current_time = datetime.fromtimestamp(time.time()).strftime('%Y-%m-%d %H:%M:%S')
     cursor.execute('''
-        UPDATE content SET sub_category = ?, updated_at = CURRENT_TIMESTAMP
+        UPDATE content SET sub_category = ?, updated_at = ?
         WHERE id = ? AND user_id = ?
-    ''', (sub_category, content_id, session['user_id']))
+    ''', (sub_category, current_time, content_id, session['user_id']))
     if cursor.rowcount > 0:
         conn.commit()
         conn.close()
@@ -1022,8 +1050,8 @@ def upload_files():
             continue
             
         filename = secure_filename(file.filename)
-        # 添加时间戳防止文件名冲突
-        timestamp = datetime.now().strftime('%Y%m%d_%H%M%S_')
+        # 添加时间戳防止文件名冲突 - 使用time包
+        timestamp = datetime.fromtimestamp(time.time()).strftime('%Y%m%d_%H%M%S_')
         filename = timestamp + filename
         file_path = os.path.join(app.config['UPLOAD_FOLDER'], filename)
         # 生成Web访问路径（使用正斜杠）
@@ -1051,11 +1079,14 @@ def upload_files():
         conn = sqlite3.connect('memomate.db')
         cursor = conn.cursor()
         
+        # 使用Python time包获取当前时间
+        current_time = datetime.fromtimestamp(time.time()).strftime('%Y-%m-%d %H:%M:%S')
+        
         cursor.execute('''
-            INSERT INTO content (user_id, title, content, content_type, category, file_path)
-            VALUES (?, ?, ?, ?, ?, ?)
+            INSERT INTO content (user_id, title, content, content_type, category, file_path, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         ''', (session['user_id'], filename, f'上传的文件: {file.filename}', 
-              'file', category, web_path))
+              'file', category, web_path, current_time, current_time))
         
         conn.commit()
         conn.close()
@@ -1118,7 +1149,12 @@ def search_content():
                 'content_type': item[4] or 'text',
                 'category': item[5] or 'default',
                 'tags': tags,
-                'created_at': item[10]  # 修正索引，created_at在第10位
+                'priority': item[7] if item[7] is not None else 1,
+                'due_date': item[8],
+                'due_time': item[9],
+                'is_completed': bool(item[10]) if item[10] is not None else False,
+                'file_path': item[11] or '',
+                'created_at': item[14]  # created_at在索引14
             })
         except (IndexError, TypeError) as e:
             print(f"处理搜索结果时出错: {e}, item: {item}")
@@ -1142,11 +1178,12 @@ def soft_delete_content():
     if not row:
         conn.close()
         return jsonify({'error': '内容不存在'}), 404
-    # 标记删除
+    # 标记删除 - 使用Python time包获取当前时间
+    current_time = datetime.fromtimestamp(time.time()).strftime('%Y-%m-%d %H:%M:%S')
     cursor.execute('''
-        UPDATE content SET is_deleted = 1, deleted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+        UPDATE content SET is_deleted = 1, deleted_at = ?, updated_at = ?
         WHERE id = ? AND user_id = ?
-    ''', (content_id, session['user_id']))
+    ''', (current_time, current_time, content_id, session['user_id']))
     # 备份快照
     try:
         colnames = [d[1] for d in sqlite3.connect('memomate.db').execute('PRAGMA table_info(content)')]
@@ -1201,7 +1238,9 @@ def restore_all_recycle_bin():
         return jsonify({'error': '未登录'}), 401
     conn = sqlite3.connect('memomate.db')
     cursor = conn.cursor()
-    cursor.execute('UPDATE content SET is_deleted = 0, deleted_at = NULL, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND (is_deleted = 1)', (session['user_id'],))
+    # 使用Python time包获取当前时间
+    current_time = datetime.fromtimestamp(time.time()).strftime('%Y-%m-%d %H:%M:%S')
+    cursor.execute('UPDATE content SET is_deleted = 0, deleted_at = NULL, updated_at = ? WHERE user_id = ? AND (is_deleted = 1)', (current_time, session['user_id']))
     cursor.execute('DELETE FROM recycle_bin WHERE user_id = ?', (session['user_id'],))
     conn.commit()
     conn.close()
@@ -1219,7 +1258,9 @@ def restore_selected():
     params = content_ids + [session['user_id']]
     conn = sqlite3.connect('memomate.db')
     cursor = conn.cursor()
-    cursor.execute(f'UPDATE content SET is_deleted = 0, deleted_at = NULL, updated_at = CURRENT_TIMESTAMP WHERE id IN ({placeholders}) AND user_id = ?', params)
+    # 使用Python time包获取当前时间
+    current_time = datetime.fromtimestamp(time.time()).strftime('%Y-%m-%d %H:%M:%S')
+    cursor.execute(f'UPDATE content SET is_deleted = 0, deleted_at = NULL, updated_at = ? WHERE id IN ({placeholders}) AND user_id = ?', [current_time] + params)
     cursor.execute(f'DELETE FROM recycle_bin WHERE content_id IN ({placeholders}) AND user_id = ?', params)
     conn.commit()
     conn.close()
@@ -1295,11 +1336,13 @@ def toggle_todo():
     conn = sqlite3.connect('memomate.db')
     cursor = conn.cursor()
     
+    # 使用Python time包获取当前时间
+    current_time = datetime.fromtimestamp(time.time()).strftime('%Y-%m-%d %H:%M:%S')
     cursor.execute('''
         UPDATE content 
-        SET is_completed = ?, updated_at = CURRENT_TIMESTAMP
+        SET is_completed = ?, updated_at = ?
         WHERE id = ? AND user_id = ?
-    ''', (is_completed, content_id, session['user_id']))
+    ''', (is_completed, current_time, content_id, session['user_id']))
     
     if cursor.rowcount > 0:
         conn.commit()
@@ -1308,6 +1351,248 @@ def toggle_todo():
     else:
         conn.close()
         return jsonify({'error': '操作失败'}), 400
+
+@app.route('/api/content/update-tags', methods=['POST'])
+def update_content_tags():
+    """更新内容的标签"""
+    if 'user_id' not in session:
+        return jsonify({'error': '未登录'}), 401
+    
+    data = request.get_json()
+    content_id = data.get('content_id')
+    tags = data.get('tags', [])
+    
+    if not content_id:
+        return jsonify({'error': '缺少内容ID'}), 400
+    
+    conn = sqlite3.connect('memomate.db')
+    cursor = conn.cursor()
+    
+    try:
+        # 验证内容所有权
+        cursor.execute('''
+            SELECT id FROM content 
+            WHERE id = ? AND user_id = ? AND (is_deleted IS NULL OR is_deleted = 0)
+        ''', (content_id, session['user_id']))
+        
+        if not cursor.fetchone():
+            return jsonify({'error': '内容不存在或无权限'}), 404
+        
+        # 更新标签 - 使用Python time包获取当前时间
+        current_time = datetime.fromtimestamp(time.time()).strftime('%Y-%m-%d %H:%M:%S')
+        tags_json = json.dumps(tags, ensure_ascii=False)
+        cursor.execute('''
+            UPDATE content 
+            SET tags = ?, updated_at = ?
+            WHERE id = ? AND user_id = ?
+        ''', (tags_json, current_time, content_id, session['user_id']))
+        
+        conn.commit()
+        return jsonify({'success': True, 'tags': tags})
+        
+    except Exception as e:
+        print(f"更新标签错误: {e}")
+        return jsonify({'error': '更新失败'}), 500
+    finally:
+        conn.close()
+
+@app.route('/api/save-conversation', methods=['POST'])
+def save_conversation():
+    """保存对话历史"""
+    if 'user_id' not in session:
+        return jsonify({'error': '未登录'}), 401
+    
+    data = request.get_json()
+    message = data.get('message', '')
+    response_text = data.get('response', '')
+    
+    if not message or not response_text:
+        return jsonify({'error': '消息内容不能为空'}), 400
+    
+    conn = sqlite3.connect('memomate.db')
+    cursor = conn.cursor()
+    
+    try:
+        # 使用Python time包获取当前时间
+        current_time = datetime.fromtimestamp(time.time()).strftime('%Y-%m-%d %H:%M:%S')
+        
+        cursor.execute('''
+            INSERT INTO conversations (user_id, message, response, created_at)
+            VALUES (?, ?, ?, ?)
+        ''', (session['user_id'], message, response_text, current_time))
+        
+        conn.commit()
+        return jsonify({'success': True})
+        
+    except Exception as e:
+        print(f"保存对话历史错误: {e}")
+        return jsonify({'error': '保存失败'}), 500
+    finally:
+        conn.close()
+
+# 保密区密码管理API
+@app.route('/api/vault/check-password', methods=['POST'])
+def check_vault_password():
+    """检查保密区密码是否已设置"""
+    if 'user_id' not in session:
+        return jsonify({'error': '未登录'}), 401
+    
+    conn = sqlite3.connect('memomate.db')
+    cursor = conn.cursor()
+    
+    try:
+        cursor.execute('''
+            SELECT vault_password_hash, vault_password_hint
+            FROM users 
+            WHERE id = ?
+        ''', (session['user_id'],))
+        
+        result = cursor.fetchone()
+        has_password = bool(result and result[0])
+        hint = result[1] if result else None
+        
+        return jsonify({
+            'has_password': has_password,
+            'hint': hint
+        })
+        
+    except Exception as e:
+        print(f"检查保密区密码错误: {e}")
+        return jsonify({'error': '检查失败'}), 500
+    finally:
+        conn.close()
+
+@app.route('/api/vault/set-password', methods=['POST'])
+def set_vault_password():
+    """设置保密区密码"""
+    if 'user_id' not in session:
+        return jsonify({'error': '未登录'}), 401
+    
+    data = request.get_json()
+    password = data.get('password', '')
+    hint = data.get('hint', '')
+    
+    if not password:
+        return jsonify({'error': '密码不能为空'}), 400
+    
+    if len(password) < 4:
+        return jsonify({'error': '密码长度至少4位'}), 400
+    
+    conn = sqlite3.connect('memomate.db')
+    cursor = conn.cursor()
+    
+    try:
+        # 加密密码
+        password_hash = generate_password_hash(password)
+        
+        cursor.execute('''
+            UPDATE users 
+            SET vault_password_hash = ?, vault_password_hint = ?
+            WHERE id = ?
+        ''', (password_hash, hint, session['user_id']))
+        
+        conn.commit()
+        return jsonify({'success': True})
+        
+    except Exception as e:
+        print(f"设置保密区密码错误: {e}")
+        return jsonify({'error': '设置失败'}), 500
+    finally:
+        conn.close()
+
+@app.route('/api/vault/verify-password', methods=['POST'])
+def verify_vault_password():
+    """验证保密区密码"""
+    if 'user_id' not in session:
+        return jsonify({'error': '未登录'}), 401
+    
+    data = request.get_json()
+    password = data.get('password', '')
+    
+    if not password:
+        return jsonify({'error': '请输入密码'}), 400
+    
+    conn = sqlite3.connect('memomate.db')
+    cursor = conn.cursor()
+    
+    try:
+        cursor.execute('''
+            SELECT vault_password_hash
+            FROM users 
+            WHERE id = ?
+        ''', (session['user_id'],))
+        
+        result = cursor.fetchone()
+        if not result or not result[0]:
+            return jsonify({'error': '未设置保密区密码'}), 400
+        
+        # 验证密码
+        if check_password_hash(result[0], password):
+            # 设置会话标记，表示已验证保密区密码
+            session['vault_unlocked'] = True
+            return jsonify({'success': True})
+        else:
+            return jsonify({'error': '密码错误'}), 400
+        
+    except Exception as e:
+        print(f"验证保密区密码错误: {e}")
+        return jsonify({'error': '验证失败'}), 500
+    finally:
+        conn.close()
+
+@app.route('/api/vault/reset-password', methods=['POST'])
+def reset_vault_password():
+    """重置保密区密码（使用登录密码验证）"""
+    if 'user_id' not in session:
+        return jsonify({'error': '未登录'}), 401
+    
+    data = request.get_json()
+    login_password = data.get('login_password', '')
+    new_password = data.get('new_password', '')
+    hint = data.get('hint', '')
+    
+    if not login_password or not new_password:
+        return jsonify({'error': '请填写完整信息'}), 400
+    
+    if len(new_password) < 4:
+        return jsonify({'error': '新密码长度至少4位'}), 400
+    
+    conn = sqlite3.connect('memomate.db')
+    cursor = conn.cursor()
+    
+    try:
+        # 验证登录密码
+        cursor.execute('''
+            SELECT password_hash
+            FROM users 
+            WHERE id = ?
+        ''', (session['user_id'],))
+        
+        result = cursor.fetchone()
+        if not result or not check_password_hash(result[0], login_password):
+            return jsonify({'error': '登录密码错误'}), 400
+        
+        # 设置新的保密区密码
+        new_password_hash = generate_password_hash(new_password)
+        cursor.execute('''
+            UPDATE users 
+            SET vault_password_hash = ?, vault_password_hint = ?
+            WHERE id = ?
+        ''', (new_password_hash, hint, session['user_id']))
+        
+        conn.commit()
+        
+        # 设置会话标记
+        session['vault_unlocked'] = True
+        
+        return jsonify({'success': True})
+        
+    except Exception as e:
+        print(f"重置保密区密码错误: {e}")
+        return jsonify({'error': '重置失败'}), 500
+    finally:
+        conn.close()
+
 
 # 分享功能相关API
 @app.route('/api/create-share', methods=['POST'])
@@ -1330,11 +1615,12 @@ def create_share():
     # 生成唯一的分享ID
     share_id = str(uuid.uuid4())[:8]  # 使用短UUID作为分享ID
     
-    # 计算过期时间
+    # 计算过期时间 - 使用time包
     expires_at = None
     if expires_days > 0:
         from datetime import datetime, timedelta
-        expires_at = (datetime.now() + timedelta(days=expires_days)).isoformat()
+        current_time = datetime.fromtimestamp(time.time())
+        expires_at = (current_time + timedelta(days=expires_days)).isoformat()
     
     conn = sqlite3.connect('memomate.db')
     cursor = conn.cursor()
@@ -1453,7 +1739,8 @@ def view_shared_board(share_id):
     if expires_at:
         from datetime import datetime
         expire_time = datetime.fromisoformat(expires_at)
-        if datetime.now() > expire_time:
+        current_time = datetime.fromtimestamp(time.time())
+        if current_time > expire_time:
             conn.close()
             return render_template('error.html', error_message='分享链接已过期'), 403
     
@@ -1541,14 +1828,16 @@ def add_shared_content():
         if expires_at:
             from datetime import datetime
             expire_time = datetime.fromisoformat(expires_at)
-            if datetime.now() > expire_time:
+            current_time = datetime.fromtimestamp(time.time())
+            if current_time > expire_time:
                 return jsonify({'error': '分享链接已过期'}), 403
         
-        # 添加内容
+        # 添加内容 - 使用Python time包获取当前时间
+        current_time = datetime.fromtimestamp(time.time()).strftime('%Y-%m-%d %H:%M:%S')
         cursor.execute('''
-            INSERT INTO content (user_id, title, content, content_type, category, created_at)
-            VALUES (?, ?, ?, 'text', ?, CURRENT_TIMESTAMP)
-        ''', (user_id, title, content, category))
+            INSERT INTO content (user_id, title, content, content_type, category, created_at, updated_at)
+            VALUES (?, ?, ?, 'text', ?, ?, ?)
+        ''', (user_id, title, content, category, current_time, current_time))
         
         conn.commit()
         return jsonify({'success': True, 'id': cursor.lastrowid})
@@ -1597,15 +1886,17 @@ def update_shared_content(content_id):
         if expires_at:
             from datetime import datetime
             expire_time = datetime.fromisoformat(expires_at)
-            if datetime.now() > expire_time:
+            current_time = datetime.fromtimestamp(time.time())
+            if current_time > expire_time:
                 return jsonify({'error': '分享链接已过期'}), 403
         
-        # 更新内容
+        # 更新内容 - 使用Python time包获取当前时间
+        current_time = datetime.fromtimestamp(time.time()).strftime('%Y-%m-%d %H:%M:%S')
         cursor.execute('''
             UPDATE content 
-            SET title = ?, updated_at = CURRENT_TIMESTAMP
+            SET title = ?, updated_at = ?
             WHERE id = ? AND user_id = ?
-        ''', (title, content_id, user_id))
+        ''', (title, current_time, content_id, user_id))
         
         if cursor.rowcount > 0:
             conn.commit()
@@ -1656,15 +1947,17 @@ def delete_shared_content(content_id):
         if expires_at:
             from datetime import datetime
             expire_time = datetime.fromisoformat(expires_at)
-            if datetime.now() > expire_time:
+            current_time = datetime.fromtimestamp(time.time())
+            if current_time > expire_time:
                 return jsonify({'error': '分享链接已过期'}), 403
         
-        # 软删除内容
+        # 软删除内容 - 使用Python time包获取当前时间
+        current_time = datetime.fromtimestamp(time.time()).strftime('%Y-%m-%d %H:%M:%S')
         cursor.execute('''
             UPDATE content 
-            SET is_deleted = 1, deleted_at = CURRENT_TIMESTAMP
+            SET is_deleted = 1, deleted_at = ?, updated_at = ?
             WHERE id = ? AND user_id = ?
-        ''', (content_id, user_id))
+        ''', (current_time, current_time, content_id, user_id))
         
         if cursor.rowcount > 0:
             conn.commit()
@@ -1718,7 +2011,8 @@ def add_shared_comment():
         if expires_at:
             from datetime import datetime
             expire_time = datetime.fromisoformat(expires_at)
-            if datetime.now() > expire_time:
+            current_time = datetime.fromtimestamp(time.time())
+            if current_time > expire_time:
                 return jsonify({'error': '分享链接已过期'}), 403
         
         # 添加评论
@@ -1771,7 +2065,8 @@ def get_shared_comments(content_id):
         if expires_at:
             from datetime import datetime
             expire_time = datetime.fromisoformat(expires_at)
-            if datetime.now() > expire_time:
+            current_time = datetime.fromtimestamp(time.time())
+            if current_time > expire_time:
                 return jsonify({'error': '分享链接已过期'}), 403
         
         # 获取评论
@@ -1796,6 +2091,205 @@ def get_shared_comments(content_id):
         
     except Exception as e:
         return jsonify({'error': f'获取评论失败: {str(e)}'}), 500
+    finally:
+        conn.close()
+
+# 文件下载路由
+@app.route('/download/<int:content_id>')
+def download_file(content_id):
+    """下载文件"""
+    if 'user_id' not in session:
+        return jsonify({'error': '未登录'}), 401
+    
+    conn = sqlite3.connect('memomate.db')
+    cursor = conn.cursor()
+    
+    try:
+        # 获取文件信息
+        cursor.execute('''
+            SELECT file_path, title, content
+            FROM content
+            WHERE id = ? AND user_id = ? AND (is_deleted IS NULL OR is_deleted = 0)
+        ''', (content_id, session['user_id']))
+        
+        file_info = cursor.fetchone()
+        if not file_info:
+            return jsonify({'error': '文件不存在'}), 404
+        
+        file_path, title, content = file_info
+        
+        if not file_path:
+            return jsonify({'error': '该内容没有关联文件'}), 400
+        
+        # 构建实际文件路径
+        actual_path = file_path.lstrip('/')
+        full_path = os.path.join(app.root_path, actual_path)
+        
+        if not os.path.exists(full_path):
+            return jsonify({'error': '文件不存在'}), 404
+        
+        # 获取原始文件名（从title或文件路径中提取）
+        original_filename = title
+        if not original_filename or original_filename == '无标题':
+            original_filename = os.path.basename(file_path)
+        
+        from flask import send_file
+        return send_file(full_path, as_attachment=True, download_name=original_filename)
+        
+    except Exception as e:
+        print(f"文件下载错误: {e}")
+        return jsonify({'error': '下载失败'}), 500
+    finally:
+        conn.close()
+
+# 批量文件分享
+@app.route('/api/share-files', methods=['POST'])
+def share_files():
+    """分享选中的文件"""
+    if 'user_id' not in session:
+        return jsonify({'error': '未登录'}), 401
+    
+    data = request.get_json()
+    content_ids = data.get('content_ids', [])
+    
+    if not content_ids:
+        return jsonify({'error': '请选择要分享的文件'}), 400
+    
+    conn = sqlite3.connect('memomate.db')
+    cursor = conn.cursor()
+    
+    try:
+        # 验证文件所有权
+        placeholders = ','.join(['?'] * len(content_ids))
+        cursor.execute(f'''
+            SELECT id, title, file_path
+            FROM content
+            WHERE id IN ({placeholders}) AND user_id = ? AND (is_deleted IS NULL OR is_deleted = 0)
+        ''', content_ids + [session['user_id']])
+        
+        files = cursor.fetchall()
+        
+        if len(files) != len(content_ids):
+            return jsonify({'error': '部分文件不存在或无权限'}), 403
+        
+        # 生成分享ID
+        share_id = str(uuid.uuid4())[:8]
+        
+        # 创建文件分享记录（复用board_shares表，category设为'files'） - 使用time包
+        from datetime import timedelta
+        current_time = datetime.fromtimestamp(time.time())
+        expires_at = (current_time + timedelta(days=7)).isoformat()
+        
+        cursor.execute('''
+            INSERT INTO board_shares (share_id, user_id, category, permission_level, expires_at)
+            VALUES (?, ?, 'files', 'view', ?)
+        ''', (share_id, session['user_id'], expires_at))
+        
+        # 记录具体分享的文件IDs（使用JSON存储在share_comments表的content字段）
+        cursor.execute('''
+            INSERT INTO share_comments (share_id, content_id, commenter_name, content)
+            VALUES (?, 0, 'system', ?)
+        ''', (share_id, json.dumps(content_ids)))
+        
+        conn.commit()
+        
+        share_url = f"{request.url_root}files/{share_id}"
+        
+        return jsonify({
+            'success': True,
+            'share_id': share_id,
+            'share_url': share_url,
+            'file_count': len(files)
+        })
+        
+    except Exception as e:
+        print(f"文件分享错误: {e}")
+        return jsonify({'error': '分享失败'}), 500
+    finally:
+        conn.close()
+
+# 文件分享页面
+@app.route('/files/<share_id>')
+def view_shared_files(share_id):
+    """查看分享的文件"""
+    conn = sqlite3.connect('memomate.db')
+    cursor = conn.cursor()
+    
+    try:
+        # 获取分享信息
+        cursor.execute('''
+            SELECT user_id, expires_at, is_active
+            FROM board_shares
+            WHERE share_id = ? AND category = 'files'
+        ''', (share_id,))
+        
+        share_info = cursor.fetchone()
+        if not share_info:
+            return render_template('error.html', error_message='分享链接不存在'), 404
+        
+        user_id, expires_at, is_active = share_info
+        
+        # 检查分享是否有效
+        if not is_active:
+            return render_template('error.html', error_message='分享链接已被禁用'), 403
+        
+        # 检查是否过期
+        if expires_at:
+            from datetime import datetime
+            expire_time = datetime.fromisoformat(expires_at)
+            current_time = datetime.fromtimestamp(time.time())
+            if current_time > expire_time:
+                return render_template('error.html', error_message='分享链接已过期'), 403
+        
+        # 获取分享的文件IDs
+        cursor.execute('''
+            SELECT content
+            FROM share_comments
+            WHERE share_id = ? AND content_id = 0 AND commenter_name = 'system'
+        ''', (share_id,))
+        
+        file_ids_data = cursor.fetchone()
+        if not file_ids_data:
+            return render_template('error.html', error_message='分享数据损坏'), 404
+        
+        try:
+            file_ids = json.loads(file_ids_data[0])
+        except json.JSONDecodeError:
+            return render_template('error.html', error_message='分享数据格式错误'), 404
+        
+        # 获取文件详情
+        placeholders = ','.join(['?'] * len(file_ids))
+        cursor.execute(f'''
+            SELECT id, title, content, file_path, created_at
+            FROM content
+            WHERE id IN ({placeholders}) AND user_id = ? AND (is_deleted IS NULL OR is_deleted = 0)
+        ''', file_ids + [user_id])
+        
+        files = cursor.fetchall()
+        
+        # 获取分享者信息
+        cursor.execute('SELECT username FROM users WHERE id = ?', (user_id,))
+        owner = cursor.fetchone()
+        owner_name = owner[0] if owner else '未知用户'
+        
+        file_list = []
+        for file_data in files:
+            file_list.append({
+                'id': file_data[0],
+                'title': file_data[1],
+                'content': file_data[2],
+                'file_path': file_data[3],
+                'created_at': file_data[4]
+            })
+        
+        return render_template('shared_files.html',
+                             share_id=share_id,
+                             owner_name=owner_name,
+                             files=file_list)
+        
+    except Exception as e:
+        print(f"获取分享文件错误: {e}")
+        return render_template('error.html', error_message='获取分享文件失败'), 500
     finally:
         conn.close()
 

@@ -517,6 +517,14 @@ async function openKanban(type) {
         return;
     }
     
+    // 特殊处理保密区
+    if (type === 'password') {
+        if (!vaultAuthStatus.isUnlocked) {
+            showVaultAuthModal();
+            return;
+        }
+    }
+    
     currentKanban = type;
     const modal = document.getElementById('kanban-modal');
     const modalIcon = document.getElementById('modal-icon');
@@ -591,6 +599,9 @@ async function openKanban(type) {
 // 子分类状态
 let currentSubcategoryByType = {};
 
+// 待办完成状态过滤
+let currentTodoCompletionFilter = 'all'; // 'all', 'completed', 'incomplete'
+
 // 加载看板内容
 async function loadKanbanContent(type) {
     const content = document.getElementById('kanban-content');
@@ -599,12 +610,38 @@ async function loadKanbanContent(type) {
     console.log(`Loading kanban content for type: ${type}`);
     
     try {
+        // 特殊处理保密区
+        if (type === 'password') {
+            if (!vaultAuthStatus.isUnlocked) {
+                content.innerHTML = `
+                    <div class="text-center py-12">
+                        <i class="fas fa-lock text-6xl text-red-500/30 mb-4"></i>
+                        <h3 class="text-lg font-semibold text-text-primary dark:text-gray-100 mb-2">保密区已锁定</h3>
+                        <p class="text-text-secondary dark:text-gray-300 mb-4">需要验证密码才能访问保密内容</p>
+                        <button onclick="showVaultAuthModal()" 
+                                class="px-6 py-2 bg-gradient-primary text-white rounded-lg hover:shadow-hover transition-all">
+                            <i class="fas fa-unlock mr-2"></i>解锁保密区
+                        </button>
+                    </div>
+                `;
+                totalItems.textContent = '?';
+                return;
+            }
+        }
+        
         // 渲染子分类标签（除日历）
         if (type !== 'calendar') {
             await renderSubcategoryTabs(type);
+            
+            // 为待办事项添加完成状态tabs
+            if (type === 'todo') {
+                await renderTodoCompletionTabs();
+            }
         } else {
             const tabs = document.getElementById('subcategory-tabs');
             if (tabs) tabs.remove();
+            const todoTabs = document.getElementById('todo-completion-tabs');
+            if (todoTabs) todoTabs.remove();
         }
 
         const subc = currentSubcategoryByType[type] || '';
@@ -615,18 +652,54 @@ async function loadKanbanContent(type) {
         totalItems.textContent = response.length;
         content.innerHTML = '';
         
-        if (response.length === 0) {
-            content.innerHTML = `
-                <div class="text-center py-12">
-                    <i class="fas fa-inbox text-6xl text-text-secondary/30 mb-4"></i>
-                    <h3 class="text-lg font-semibold text-text-secondary mb-2">暂无内容</h3>
-                    <p class="text-text-secondary">开始添加内容到这个看板吧</p>
-                </div>
-            `;
-            return;
+        // 如果是待办事项，根据完成状态过滤
+        if (type === 'todo' && currentTodoCompletionFilter !== 'all') {
+            const filteredResponse = response.filter(item => {
+                if (currentTodoCompletionFilter === 'completed') {
+                    return item.is_completed;
+                } else if (currentTodoCompletionFilter === 'incomplete') {
+                    return !item.is_completed;
+                }
+                return true;
+            });
+            
+            totalItems.textContent = filteredResponse.length;
+            
+            if (filteredResponse.length === 0) {
+                const filterName = currentTodoCompletionFilter === 'completed' ? '已完成' : '未完成';
+                content.innerHTML = `
+                    <div class="text-center py-12">
+                        <i class="fas fa-inbox text-6xl text-text-secondary/30 mb-4"></i>
+                        <h3 class="text-lg font-semibold text-text-secondary mb-2">暂无${filterName}项目</h3>
+                        <p class="text-text-secondary">切换到其他标签查看更多内容</p>
+                    </div>
+                `;
+                return;
+            }
+            
+            renderContent(filteredResponse, type);
+        } else {
+            totalItems.textContent = response.length;
+            
+            if (response.length === 0) {
+                content.innerHTML = `
+                    <div class="text-center py-12">
+                        <i class="fas fa-inbox text-6xl text-text-secondary/30 mb-4"></i>
+                        <h3 class="text-lg font-semibold text-text-secondary mb-2">暂无内容</h3>
+                        <p class="text-text-secondary">开始添加内容到这个看板吧</p>
+                    </div>
+                `;
+                return;
+            }
+            
+            renderContent(response, type);
         }
         
-        response.forEach(item => {
+        function renderContent(items, contentType) {
+            const content = document.getElementById('kanban-content');
+            content.innerHTML = '';
+            
+            items.forEach(item => {
             const itemDiv = document.createElement('div');
             itemDiv.className = 'bg-gradient-card rounded-xl p-4 border border-border-light hover:shadow-card transition-all';
             
@@ -637,19 +710,31 @@ async function loadKanbanContent(type) {
             let typeIcon = '';
             let typeSpecific = '';
             
-            switch(type) {
+            switch(contentType) {
                 case 'calendar':
                     typeIcon = '<i class="fas fa-calendar-alt text-purple-500 mr-2"></i>';
                     break;
                 case 'todo':
-                    typeIcon = '<i class="fas fa-tasks text-blue-500 mr-2"></i>';
+                    typeIcon = `
+                        <div class="flex items-center space-x-2 mr-2">
+                            <input type="checkbox" ${item.is_completed ? 'checked' : ''} 
+                                   onchange="toggleTodoComplete(${item.id}, this.checked)" 
+                                   class="text-green-600 focus:ring-green-500 rounded cursor-pointer" 
+                                   title="${item.is_completed ? '点击标记为未完成' : '点击标记为完成'}">
+                            <i class="fas fa-tasks ${item.is_completed ? 'text-green-500' : 'text-red-500'}"></i>
+                        </div>
+                    `;
                     const countdown = computeCountdown(item.due_date, item.due_time);
+                    const isOverdue = item.due_date && new Date(`${item.due_date} ${item.due_time || '23:59'}`.replace(/-/g, '/')) < new Date();
                     typeSpecific = `
-                        <div class="mb-2 flex items-center space-x-2">
+                        <div class="mb-2 flex items-center space-x-2 flex-wrap gap-1">
                             ${item.is_completed ? 
                                 `<span class=\"bg-green-100 text-green-800 px-2 py-1 rounded-full text-xs\"><i class=\"fas fa-check mr-1\"></i>已完成</span>` : 
-                                `<span class=\"bg-yellow-100 text-yellow-800 px-2 py-1 rounded-full text-xs\"><i class=\"fas fa-clock mr-1\"></i>待完成</span>`}
-                            ${countdown ? `<span class=\"text-xs text-red-600\" data-countdown-ts=\"${escapeHtml(item.due_date || '')} ${escapeHtml(item.due_time || '')}\">${countdown}</span>` : ''}
+                                `<span class=\"bg-red-100 text-red-800 px-2 py-1 rounded-full text-xs animate-pulse border-2 border-red-300\"><i class=\"fas fa-exclamation-triangle mr-1\"></i>未完成</span>`}
+                            ${countdown ? `<span class=\"text-xs px-2 py-1 rounded-full ${isOverdue ? 'bg-red-100 text-red-700' : 'bg-blue-100 text-blue-700'}\" data-countdown-ts=\"${escapeHtml(item.due_date || '')} ${escapeHtml(item.due_time || '')}\" title="距离截止时间">
+                                <i class="fas fa-hourglass-half mr-1"></i>${countdown}
+                            </span>` : ''}
+                            ${item.due_date ? `<span class="text-xs text-gray-500"><i class="fas fa-calendar-alt mr-1"></i>${item.due_date}${item.due_time ? ' ' + item.due_time : ''}</span>` : ''}
                         </div>
                     `;
                     break;
@@ -703,9 +788,33 @@ async function loadKanbanContent(type) {
                     typeIcon = '<i class="fas fa-inbox text-gray-500 mr-2"></i>';
             }
             
+            // 文件相关的特殊处理
+            let fileActions = '';
+            let selectionCheckbox = '';
+            if ((type === 'files' || type === 'images') && item.file_path) {
+                fileActions = `
+                    <div class="flex items-center space-x-2 mb-2">
+                        <a href="/download/${item.id}" class="text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded hover:bg-blue-200 transition-colors">
+                            <i class="fas fa-download mr-1"></i>下载
+                        </a>
+
+                    </div>
+                `;
+                selectionCheckbox = `
+                    <label class="flex items-center space-x-2 cursor-pointer">
+                        <input type="checkbox" class="file-selection-checkbox" data-file-id="${item.id}" 
+                               onchange="updateFileSelectionUI()" />
+                        <span class="text-xs text-text-secondary">选择</span>
+                    </label>
+                `;
+            }
+
             itemDiv.innerHTML = `
                 <div class="flex justify-between items-start mb-3">
-                    <h4 class="font-semibold text-text-primary flex items-center">${typeIcon}${item.title || '无标题'}</h4>
+                    <div class="flex items-center space-x-2 flex-1">
+                        <div class="flex items-center">${typeIcon}</div>
+                        ${selectionCheckbox}
+                    </div>
                     <div class="flex space-x-2">
                         <button onclick="editItem(${item.id})" class="text-text-secondary hover:text-primary transition-colors">
                             <i class="fas fa-edit"></i>
@@ -717,16 +826,17 @@ async function loadKanbanContent(type) {
                 </div>
                 <p class="text-text-secondary text-sm mb-3">${item.content}</p>
                 ${item.priority > 1 ? `<div class="mb-2"><span class="bg-${item.priority === 3 ? 'red' : 'orange'}-100 text-${item.priority === 3 ? 'red' : 'orange'}-800 px-2 py-1 rounded-full text-xs">${item.priority === 3 ? '高优先级' : '中优先级'}</span></div>` : ''}
-                ${item.due_date ? `<div class="mb-2 text-sm text-gray-600"><i class="fas fa-calendar-alt mr-1"></i>${item.due_date}${item.due_time ? ' ' + item.due_time : ''}</div>` : ''}
+                ${fileActions}
                 ${typeSpecific}
                 <div class="flex justify-between items-center">
                     <div class="flex space-x-2">${tags}</div>
-                    <span class="text-xs text-text-secondary">${formatDate(item.created_at)}</span>
+                    <span class="text-xs text-text-secondary">${formatDateTime(item.created_at)}</span>
                 </div>
             `;
             
-            content.appendChild(itemDiv);
-        });
+                content.appendChild(itemDiv);
+            });
+        }
     } catch (error) {
         console.error('Failed to load kanban content:', error);
         let errorMessage = '请稍后重试';
@@ -891,8 +1001,8 @@ async function deleteItem(id) {
     }
 }
 
-// 格式化日期
-function formatDate(dateString) {
+// 格式化日期时间 - 避免与日历的 formatDate 函数冲突
+function formatDateTime(dateString) {
     if (!dateString) return '无日期';
     const date = new Date(dateString);
     return date.toLocaleDateString('zh-CN', {
@@ -1223,6 +1333,44 @@ async function renderSubcategoryTabs(type) {
     tabs.innerHTML = html;
 }
 
+// 渲染待办事项完成状态tabs
+async function renderTodoCompletionTabs() {
+    // 容器不存在则创建
+    let todoTabs = document.getElementById('todo-completion-tabs');
+    if (!todoTabs) {
+        todoTabs = document.createElement('div');
+        todoTabs.id = 'todo-completion-tabs';
+        todoTabs.className = 'mb-4 flex items-center justify-center bg-gray-100 dark:bg-gray-700 rounded-lg p-1';
+        const content = document.getElementById('kanban-content');
+        content.parentElement.insertBefore(todoTabs, content);
+    }
+    
+    const tabBtn = (filter, label, icon, active) => `
+        <button 
+            class="flex-1 px-4 py-2 rounded-md text-sm font-medium transition-all duration-200 ${active ? 
+                'bg-white dark:bg-gray-600 text-blue-600 dark:text-blue-400 shadow-sm' : 
+                'text-gray-600 dark:text-gray-300 hover:text-blue-600 dark:hover:text-blue-400'
+            }" 
+            onclick="selectTodoCompletionFilter('${filter}')">
+            <i class="fas ${icon} mr-2"></i>${label}
+        </button>
+    `;
+    
+    const html = `
+        ${tabBtn('all', '全部', 'fa-list', currentTodoCompletionFilter === 'all')}
+        ${tabBtn('incomplete', '未完成', 'fa-clock', currentTodoCompletionFilter === 'incomplete')}
+        ${tabBtn('completed', '已完成', 'fa-check-circle', currentTodoCompletionFilter === 'completed')}
+    `;
+    
+    todoTabs.innerHTML = html;
+}
+
+// 选择待办完成状态过滤器
+function selectTodoCompletionFilter(filter) {
+    currentTodoCompletionFilter = filter;
+    loadKanbanContent('todo');
+}
+
 function selectSubcategory(type, name) {
     currentSubcategoryByType[type] = name || '';
     loadKanbanContent(type);
@@ -1268,16 +1416,53 @@ function isImagePath(path) {
         .some(ext => lower.endsWith(ext));
 }
 
-setInterval(() => {
+// 倒计时更新逻辑 - 根据剩余时间调整更新频率
+function updateCountdowns() {
     document.querySelectorAll('[data-countdown-ts]').forEach(el => {
         const txt = el.getAttribute('data-countdown-ts') || '';
         const parts = txt.trim().split(' ');
         const dueDate = parts[0] || '';
         const dueTime = parts[1] || '';
         const val = computeCountdown(dueDate, dueTime);
-        if (val) el.textContent = val;
+        
+        if (val) {
+            const oldText = el.innerHTML;
+            const newText = `<i class="fas fa-hourglass-half mr-1"></i>${val}`;
+            
+            // 只有内容变化时才更新，避免不必要的DOM操作
+            if (oldText !== newText) {
+                el.innerHTML = newText;
+                
+                // 根据剩余时间设置颜色
+                const target = new Date(`${dueDate} ${dueTime || '23:59'}`.replace(/-/g, '/'));
+                const now = new Date();
+                const ms = target - now;
+                
+                if (ms < 0) {
+                    // 已过期
+                    el.className = el.className.replace(/bg-\w+-100 text-\w+-700/g, 'bg-red-100 text-red-700');
+                    el.title = '已过期';
+                } else if (ms < 24 * 60 * 60 * 1000) {
+                    // 24小时内
+                    el.className = el.className.replace(/bg-\w+-100 text-\w+-700/g, 'bg-orange-100 text-orange-700');
+                    el.title = '即将到期';
+                } else {
+                    // 正常
+                    el.className = el.className.replace(/bg-\w+-100 text-\w+-700/g, 'bg-blue-100 text-blue-700');
+                    el.title = '距离截止时间';
+                }
+            }
+        }
     });
-}, 60000);
+}
+
+// 启动倒计时更新定时器
+setInterval(updateCountdowns, 30000); // 每30秒更新一次
+
+// 页面加载时立即更新一次
+document.addEventListener('DOMContentLoaded', function() {
+    setTimeout(updateCountdowns, 1000); // 延迟1秒确保DOM已渲染
+});
 
 // 检查登录状态
 async function checkLoginStatus() {
@@ -1297,11 +1482,484 @@ async function checkLoginStatus() {
     }
 }
 
+// 文件预览功能已移除
+
+// 文件选择相关功能
+let selectedFiles = new Set();
+
+function updateFileSelectionUI() {
+    const checkboxes = document.querySelectorAll('.file-selection-checkbox');
+    selectedFiles.clear();
+    
+    checkboxes.forEach(checkbox => {
+        if (checkbox.checked) {
+            selectedFiles.add(parseInt(checkbox.dataset.fileId));
+        }
+    });
+    
+    // 显示或隐藏分享按钮
+    let shareButton = document.getElementById('share-selected-files-btn');
+    if (selectedFiles.size > 0) {
+        if (!shareButton) {
+            shareButton = document.createElement('button');
+            shareButton.id = 'share-selected-files-btn';
+            shareButton.className = 'fixed bottom-6 right-6 bg-gradient-primary text-white px-4 py-3 rounded-full shadow-lg hover:shadow-xl transition-all z-40';
+            shareButton.innerHTML = `<i class="fas fa-share-alt mr-2"></i>分享选中文件 (${selectedFiles.size})`;
+            shareButton.onclick = shareSelectedFiles;
+            document.body.appendChild(shareButton);
+        } else {
+            shareButton.innerHTML = `<i class="fas fa-share-alt mr-2"></i>分享选中文件 (${selectedFiles.size})`;
+        }
+    } else if (shareButton) {
+        shareButton.remove();
+    }
+}
+
+// 分享选中的文件
+async function shareSelectedFiles() {
+    if (selectedFiles.size === 0) {
+        showToast('请先选择要分享的文件', 'error');
+        return;
+    }
+    
+    try {
+        const response = await apiRequest('/api/share-files', {
+            method: 'POST',
+            body: JSON.stringify({
+                content_ids: Array.from(selectedFiles)
+            })
+        });
+        
+        if (response.success) {
+            // 显示分享链接
+            const modal = createShareFileModal(response.share_url, response.file_count);
+            document.body.appendChild(modal);
+            showToast(`成功创建分享链接，包含 ${response.file_count} 个文件`, 'success');
+            
+            // 清空选择
+            document.querySelectorAll('.file-selection-checkbox').forEach(cb => cb.checked = false);
+            updateFileSelectionUI();
+        } else {
+            showToast(response.error || '分享失败', 'error');
+        }
+    } catch (error) {
+        console.error('分享文件失败:', error);
+        showToast('分享文件失败', 'error');
+    }
+}
+
+// 创建文件分享模态框
+function createShareFileModal(shareUrl, fileCount) {
+    const modal = document.createElement('div');
+    modal.className = 'fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50';
+    modal.innerHTML = `
+        <div class="bg-white rounded-2xl shadow-soft max-w-lg w-full mx-4 overflow-hidden">
+            <div class="flex items-center justify-between p-6 border-b border-border-light">
+                <h3 class="text-xl font-semibold text-text-primary">文件分享成功</h3>
+                <button onclick="this.closest('.fixed').remove()" class="text-text-secondary hover:text-text-primary transition-colors">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <div class="p-6">
+                <div class="text-center mb-6">
+                    <div class="bg-green-100 rounded-full w-16 h-16 flex items-center justify-center mx-auto mb-4">
+                        <i class="fas fa-check text-green-600 text-2xl"></i>
+                    </div>
+                    <p class="text-text-secondary">已成功创建包含 <span class="font-semibold text-primary">${fileCount}</span> 个文件的分享链接</p>
+                </div>
+                
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-text-primary mb-2">分享链接</label>
+                    <div class="flex items-center space-x-2">
+                        <input type="text" value="${shareUrl}" readonly 
+                               class="flex-1 px-3 py-2 border border-border-light rounded-lg bg-gray-50 text-sm" id="file-share-url">
+                        <button onclick="copyFileShareLink()" 
+                                class="px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary-dark transition-colors text-sm">
+                            <i class="fas fa-copy mr-1"></i>复制
+                        </button>
+                    </div>
+                </div>
+                
+                <div class="text-center">
+                    <button onclick="this.closest('.fixed').remove()" 
+                            class="px-6 py-2 bg-gray-100 text-text-secondary rounded-lg hover:bg-gray-200 transition-colors">
+                        关闭
+                    </button>
+                </div>
+            </div>
+        </div>
+    `;
+    
+    return modal;
+}
+
+// 复制文件分享链接
+async function copyFileShareLink() {
+    const shareUrl = document.getElementById('file-share-url').value;
+    
+    try {
+        await navigator.clipboard.writeText(shareUrl);
+        showToast('分享链接已复制到剪贴板！', 'success');
+    } catch (error) {
+        // 如果浏览器不支持clipboard API，使用传统方法
+        const input = document.getElementById('file-share-url');
+        input.select();
+        input.setSelectionRange(0, 99999);
+        document.execCommand('copy');
+        showToast('分享链接已复制到剪贴板！', 'success');
+    }
+}
+
+// 切换待办事项完成状态
+async function toggleTodoComplete(contentId, isCompleted) {
+    try {
+        const response = await apiRequest('/api/toggle-todo', {
+            method: 'POST',
+            body: JSON.stringify({
+                id: contentId,
+                is_completed: isCompleted
+            })
+        });
+        
+        if (response.success) {
+            showToast(isCompleted ? '任务已标记为完成' : '任务已标记为未完成', 'success');
+            // 重新加载当前看板内容
+            if (currentKanban) {
+                await loadKanbanContent(currentKanban);
+            }
+        } else {
+            showToast(response.error || '操作失败', 'error');
+        }
+    } catch (error) {
+        console.error('切换任务状态失败:', error);
+        showToast('操作失败', 'error');
+    }
+}
+
+// 保密区密码管理
+let vaultAuthStatus = {
+    hasPassword: false,
+    isUnlocked: false,
+    hint: null
+};
+
+// 检查保密区密码设置状态
+async function checkVaultPasswordStatus() {
+    try {
+        const response = await apiRequest('/api/vault/check-password', {
+            method: 'POST'
+        });
+        
+        vaultAuthStatus.hasPassword = response.has_password;
+        vaultAuthStatus.hint = response.hint;
+        
+        return response;
+    } catch (error) {
+        console.error('检查保密区密码状态失败:', error);
+        return { has_password: false, hint: null };
+    }
+}
+
+// 显示保密区密码验证模态框
+function showVaultAuthModal() {
+    const modal = document.createElement('div');
+    modal.id = 'vault-auth-modal';
+    modal.className = 'fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50';
+    
+    const content = vaultAuthStatus.hasPassword ? 
+        generatePasswordVerifyForm() : generatePasswordSetupForm();
+    
+    modal.innerHTML = `
+        <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-soft max-w-md w-full mx-4 overflow-hidden">
+            <div class="flex items-center justify-between p-6 border-b border-border-light dark:border-gray-600">
+                <h3 class="text-lg font-semibold text-text-primary dark:text-gray-100">
+                    <i class="fas fa-shield-alt mr-2 text-red-500"></i>
+                    保密区验证
+                </h3>
+                <button onclick="closeVaultAuthModal()" class="text-text-secondary dark:text-gray-400 hover:text-text-primary dark:hover:text-gray-200 transition-colors">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            ${content}
+        </div>
+    `;
+    
+    document.body.appendChild(modal);
+    
+    // 聚焦到密码输入框
+    setTimeout(() => {
+        const passwordInput = modal.querySelector('input[type="password"]');
+        if (passwordInput) passwordInput.focus();
+    }, 100);
+}
+
+// 生成密码验证表单
+function generatePasswordVerifyForm() {
+    return `
+        <div class="p-6">
+            <div class="mb-4">
+                <p class="text-text-secondary dark:text-gray-300 text-sm mb-3">
+                    请输入保密区密码以访问加密内容
+                </p>
+                ${vaultAuthStatus.hint ? `
+                    <div class="bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-700 rounded-lg p-3 mb-3">
+                        <p class="text-blue-800 dark:text-blue-200 text-sm">
+                            <i class="fas fa-lightbulb mr-1"></i>
+                            密码提示：${vaultAuthStatus.hint}
+                        </p>
+                    </div>
+                ` : ''}
+                <input type="password" id="vault-password" placeholder="保密区密码" 
+                       class="w-full px-4 py-3 border border-border-light dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+                       onkeypress="handleVaultPasswordEnter(event)">
+            </div>
+            <div class="flex justify-between items-center">
+                <button onclick="showVaultResetModal()" class="text-sm text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 transition-colors">
+                    忘记密码？
+                </button>
+                <div class="flex space-x-3">
+                    <button onclick="closeVaultAuthModal()" 
+                            class="px-4 py-2 text-text-secondary dark:text-gray-400 hover:text-text-primary dark:hover:text-gray-200 transition-colors">
+                        取消
+                    </button>
+                    <button onclick="verifyVaultPassword()" 
+                            class="px-6 py-2 bg-gradient-primary text-white rounded-lg hover:shadow-hover transition-all">
+                        <i class="fas fa-unlock mr-2"></i>解锁
+                    </button>
+                </div>
+            </div>
+        </div>
+    `;
+}
+
+// 生成密码设置表单
+function generatePasswordSetupForm() {
+    return `
+        <div class="p-6">
+            <div class="mb-4">
+                <p class="text-text-secondary dark:text-gray-300 text-sm mb-4">
+                    首次访问保密区，请设置访问密码
+                </p>
+                <div class="space-y-3">
+                    <input type="password" id="new-vault-password" placeholder="设置密码（至少4位）" 
+                           class="w-full px-4 py-3 border border-border-light dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all">
+                    <input type="text" id="vault-password-hint" placeholder="密码提示（可选）" 
+                           class="w-full px-4 py-3 border border-border-light dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all">
+                </div>
+            </div>
+            <div class="flex justify-end space-x-3">
+                <button onclick="closeVaultAuthModal()" 
+                        class="px-4 py-2 text-text-secondary dark:text-gray-400 hover:text-text-primary dark:hover:text-gray-200 transition-colors">
+                    取消
+                </button>
+                <button onclick="setVaultPassword()" 
+                        class="px-6 py-2 bg-gradient-primary text-white rounded-lg hover:shadow-hover transition-all">
+                    <i class="fas fa-shield-alt mr-2"></i>设置密码
+                </button>
+            </div>
+        </div>
+    `;
+}
+
+// 验证保密区密码
+async function verifyVaultPassword() {
+    const password = document.getElementById('vault-password').value.trim();
+    
+    if (!password) {
+        showToast('请输入密码', 'warning');
+        return;
+    }
+    
+    try {
+        const response = await apiRequest('/api/vault/verify-password', {
+            method: 'POST',
+            body: JSON.stringify({ password })
+        });
+        
+        if (response.success) {
+            vaultAuthStatus.isUnlocked = true;
+            closeVaultAuthModal();
+            showToast('保密区已解锁', 'success');
+            
+            // 重新加载保密区内容
+            if (currentKanban === 'password') {
+                loadKanbanContent('password');
+            }
+        }
+    } catch (error) {
+        showToast('密码错误', 'error');
+        
+        // 清空密码输入框
+        document.getElementById('vault-password').value = '';
+        document.getElementById('vault-password').focus();
+    }
+}
+
+// 设置保密区密码
+async function setVaultPassword() {
+    const password = document.getElementById('new-vault-password').value.trim();
+    const hint = document.getElementById('vault-password-hint').value.trim();
+    
+    if (!password) {
+        showToast('请输入密码', 'warning');
+        return;
+    }
+    
+    if (password.length < 4) {
+        showToast('密码长度至少4位', 'warning');
+        return;
+    }
+    
+    try {
+        const response = await apiRequest('/api/vault/set-password', {
+            method: 'POST',
+            body: JSON.stringify({ password, hint })
+        });
+        
+        if (response.success) {
+            vaultAuthStatus.hasPassword = true;
+            vaultAuthStatus.isUnlocked = true;
+            vaultAuthStatus.hint = hint;
+            
+            closeVaultAuthModal();
+            showToast('保密区密码设置成功', 'success');
+            
+            // 重新加载保密区内容
+            if (currentKanban === 'password') {
+                loadKanbanContent('password');
+            }
+        }
+    } catch (error) {
+        showToast(error.message || '设置失败', 'error');
+    }
+}
+
+// 处理密码输入框回车键
+function handleVaultPasswordEnter(event) {
+    if (event.key === 'Enter') {
+        verifyVaultPassword();
+    }
+}
+
+// 显示密码重置模态框
+function showVaultResetModal() {
+    closeVaultAuthModal();
+    
+    const modal = document.createElement('div');
+    modal.id = 'vault-reset-modal';
+    modal.className = 'fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50';
+    
+    modal.innerHTML = `
+        <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-soft max-w-md w-full mx-4 overflow-hidden">
+            <div class="flex items-center justify-between p-6 border-b border-border-light dark:border-gray-600">
+                <h3 class="text-lg font-semibold text-text-primary dark:text-gray-100">
+                    <i class="fas fa-key mr-2 text-yellow-500"></i>
+                    重置保密区密码
+                </h3>
+                <button onclick="closeVaultResetModal()" class="text-text-secondary dark:text-gray-400 hover:text-text-primary dark:hover:text-gray-200 transition-colors">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <div class="p-6">
+                <div class="mb-4">
+                    <p class="text-text-secondary dark:text-gray-300 text-sm mb-4">
+                        请输入您的登录密码来重置保密区密码
+                    </p>
+                    <div class="space-y-3">
+                        <input type="password" id="reset-login-password" placeholder="登录密码" 
+                               class="w-full px-4 py-3 border border-border-light dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all">
+                        <input type="password" id="reset-new-password" placeholder="新的保密区密码（至少4位）" 
+                               class="w-full px-4 py-3 border border-border-light dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all">
+                        <input type="text" id="reset-password-hint" placeholder="新的密码提示（可选）" 
+                               class="w-full px-4 py-3 border border-border-light dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all">
+                    </div>
+                </div>
+                <div class="flex justify-end space-x-3">
+                    <button onclick="closeVaultResetModal()" 
+                            class="px-4 py-2 text-text-secondary dark:text-gray-400 hover:text-text-primary dark:hover:text-gray-200 transition-colors">
+                        取消
+                    </button>
+                    <button onclick="resetVaultPassword()" 
+                            class="px-6 py-2 bg-gradient-primary text-white rounded-lg hover:shadow-hover transition-all">
+                        <i class="fas fa-redo mr-2"></i>重置密码
+                    </button>
+                </div>
+            </div>
+        </div>
+    `;
+    
+    document.body.appendChild(modal);
+    
+    // 聚焦到登录密码输入框
+    setTimeout(() => {
+        document.getElementById('reset-login-password').focus();
+    }, 100);
+}
+
+// 重置保密区密码
+async function resetVaultPassword() {
+    const loginPassword = document.getElementById('reset-login-password').value.trim();
+    const newPassword = document.getElementById('reset-new-password').value.trim();
+    const hint = document.getElementById('reset-password-hint').value.trim();
+    
+    if (!loginPassword || !newPassword) {
+        showToast('请填写完整信息', 'warning');
+        return;
+    }
+    
+    if (newPassword.length < 4) {
+        showToast('新密码长度至少4位', 'warning');
+        return;
+    }
+    
+    try {
+        const response = await apiRequest('/api/vault/reset-password', {
+            method: 'POST',
+            body: JSON.stringify({ 
+                login_password: loginPassword,
+                new_password: newPassword,
+                hint: hint
+            })
+        });
+        
+        if (response.success) {
+            vaultAuthStatus.hasPassword = true;
+            vaultAuthStatus.isUnlocked = true;
+            vaultAuthStatus.hint = hint;
+            
+            closeVaultResetModal();
+            showToast('保密区密码重置成功', 'success');
+            
+            // 重新加载保密区内容
+            if (currentKanban === 'password') {
+                loadKanbanContent('password');
+            }
+        }
+    } catch (error) {
+        showToast(error.message || '重置失败', 'error');
+    }
+}
+
+// 关闭保密区验证模态框
+function closeVaultAuthModal() {
+    const modal = document.getElementById('vault-auth-modal');
+    if (modal) modal.remove();
+}
+
+// 关闭密码重置模态框
+function closeVaultResetModal() {
+    const modal = document.getElementById('vault-reset-modal');
+    if (modal) modal.remove();
+}
+
 // 页面加载时初始化
 document.addEventListener('DOMContentLoaded', async function() {
     // 先检查登录状态
     const isLoggedIn = await checkLoginStatus();
     if (isLoggedIn) {
+        // 检查保密区密码状态
+        await checkVaultPasswordStatus();
+        
         updateKanbanStats();
         updateCalendarDisplay();
     }
