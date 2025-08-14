@@ -810,10 +810,16 @@ def chat():
         'images': '相册',
         'files': '文件收集',
         'password': '保密区',
-        'default': '默认看板'
+        'default': '默认看板',
+        'custom': '自定义看板'
     }
     
-    category_name = category_names.get(classification['category'], '默认看板')
+    # 特殊处理自定义看板显示名称
+    if classification['category'] == 'custom' and forced_sub_category:
+        category_name = f"自定义看板：{forced_sub_category}"
+    else:
+        category_name = category_names.get(classification['category'], '默认看板')
+    
     response_parts = [f"✅ 已将内容保存到【{category_name}】"]
     
     if classification.get('title'):
@@ -2407,6 +2413,221 @@ def view_shared_files(share_id):
     except Exception as e:
         print(f"获取分享文件错误: {e}")
         return render_template('error.html', error_message='获取分享文件失败'), 500
+    finally:
+        conn.close()
+
+# 自定义看板API
+@app.route('/api/custom-boards', methods=['GET'])
+def get_custom_boards():
+    """获取用户的自定义看板列表"""
+    if 'user_id' not in session:
+        return jsonify({'error': '未登录'}), 401
+    
+    conn = sqlite3.connect('memomate.db')
+    cursor = conn.cursor()
+    
+    try:
+        cursor.execute('''
+            SELECT id, name, rules_json, created_at
+            FROM custom_boards
+            WHERE user_id = ?
+            ORDER BY created_at DESC
+        ''', (session['user_id'],))
+        
+        boards = cursor.fetchall()
+        
+        board_list = []
+        for board in boards:
+            # 添加描述字段（从rules_json中提取或设为空）
+            rules = {}
+            try:
+                rules = json.loads(board[2]) if board[2] else {}
+            except json.JSONDecodeError:
+                rules = {}
+            
+            board_list.append({
+                'id': board[0],
+                'name': board[1],
+                'rules_json': board[2],
+                'description': rules.get('description', ''),
+                'created_at': board[3]
+            })
+        
+        return jsonify({'success': True, 'boards': board_list})
+        
+    except Exception as e:
+        print(f"获取自定义看板失败: {e}")
+        return jsonify({'error': '获取失败'}), 500
+    finally:
+        conn.close()
+
+@app.route('/api/custom-boards', methods=['POST'])
+def create_custom_board():
+    """创建新的自定义看板"""
+    if 'user_id' not in session:
+        return jsonify({'error': '未登录'}), 401
+    
+    data = request.get_json()
+    name = data.get('name', '').strip()
+    description = data.get('description', '').strip()
+    rules_json = data.get('rules_json', '{}')
+    
+    if not name:
+        return jsonify({'error': '看板名称不能为空'}), 400
+    
+    # 验证rules_json格式
+    try:
+        rules = json.loads(rules_json)
+        # 添加描述到规则中
+        rules['description'] = description
+        rules_json = json.dumps(rules, ensure_ascii=False)
+    except json.JSONDecodeError:
+        return jsonify({'error': '规则格式错误'}), 400
+    
+    conn = sqlite3.connect('memomate.db')
+    cursor = conn.cursor()
+    
+    try:
+        # 检查名称是否重复
+        cursor.execute('''
+            SELECT id FROM custom_boards
+            WHERE user_id = ? AND name = ?
+        ''', (session['user_id'], name))
+        
+        if cursor.fetchone():
+            return jsonify({'error': '看板名称已存在'}), 400
+        
+        # 创建新看板
+        cursor.execute('''
+            INSERT INTO custom_boards (user_id, name, rules_json)
+            VALUES (?, ?, ?)
+        ''', (session['user_id'], name, rules_json))
+        
+        conn.commit()
+        return jsonify({'success': True, 'id': cursor.lastrowid})
+        
+    except Exception as e:
+        print(f"创建自定义看板失败: {e}")
+        return jsonify({'error': '创建失败'}), 500
+    finally:
+        conn.close()
+
+@app.route('/api/custom-boards/<int:board_id>', methods=['PUT'])
+def update_custom_board(board_id):
+    """更新自定义看板"""
+    if 'user_id' not in session:
+        return jsonify({'error': '未登录'}), 401
+    
+    data = request.get_json()
+    name = data.get('name', '').strip()
+    description = data.get('description', '').strip()
+    rules_json = data.get('rules_json', '{}')
+    
+    if not name:
+        return jsonify({'error': '看板名称不能为空'}), 400
+    
+    # 验证rules_json格式
+    try:
+        rules = json.loads(rules_json)
+        # 添加描述到规则中
+        rules['description'] = description
+        rules_json = json.dumps(rules, ensure_ascii=False)
+    except json.JSONDecodeError:
+        return jsonify({'error': '规则格式错误'}), 400
+    
+    conn = sqlite3.connect('memomate.db')
+    cursor = conn.cursor()
+    
+    try:
+        # 检查看板是否存在且属于当前用户
+        cursor.execute('''
+            SELECT id FROM custom_boards
+            WHERE id = ? AND user_id = ?
+        ''', (board_id, session['user_id']))
+        
+        if not cursor.fetchone():
+            return jsonify({'error': '看板不存在或无权限'}), 404
+        
+        # 检查名称是否与其他看板重复
+        cursor.execute('''
+            SELECT id FROM custom_boards
+            WHERE user_id = ? AND name = ? AND id != ?
+        ''', (session['user_id'], name, board_id))
+        
+        if cursor.fetchone():
+            return jsonify({'error': '看板名称已存在'}), 400
+        
+        # 更新看板
+        cursor.execute('''
+            UPDATE custom_boards
+            SET name = ?, rules_json = ?
+            WHERE id = ? AND user_id = ?
+        ''', (name, rules_json, board_id, session['user_id']))
+        
+        conn.commit()
+        return jsonify({'success': True})
+        
+    except Exception as e:
+        print(f"更新自定义看板失败: {e}")
+        return jsonify({'error': '更新失败'}), 500
+    finally:
+        conn.close()
+
+@app.route('/api/custom-boards/<int:board_id>', methods=['DELETE'])
+def delete_custom_board(board_id):
+    """删除自定义看板"""
+    if 'user_id' not in session:
+        return jsonify({'error': '未登录'}), 401
+    
+    conn = sqlite3.connect('memomate.db')
+    cursor = conn.cursor()
+    
+    try:
+        # 检查看板是否存在且属于当前用户
+        cursor.execute('''
+            SELECT name FROM custom_boards
+            WHERE id = ? AND user_id = ?
+        ''', (board_id, session['user_id']))
+        
+        board = cursor.fetchone()
+        if not board:
+            return jsonify({'error': '看板不存在或无权限'}), 404
+        
+        board_name = board[0]
+        
+        # 检查是否有内容使用此看板
+        cursor.execute('''
+            SELECT COUNT(*) FROM content
+            WHERE user_id = ? AND category = 'custom' AND sub_category = ? AND (is_deleted IS NULL OR is_deleted = 0)
+        ''', (session['user_id'], board_name))
+        
+        content_count = cursor.fetchone()[0]
+        
+        # 删除看板
+        cursor.execute('''
+            DELETE FROM custom_boards
+            WHERE id = ? AND user_id = ?
+        ''', (board_id, session['user_id']))
+        
+        # 如果有内容使用此看板，将它们移动到默认看板
+        if content_count > 0:
+            cursor.execute('''
+                UPDATE content
+                SET category = 'default', sub_category = NULL
+                WHERE user_id = ? AND category = 'custom' AND sub_category = ?
+            ''', (session['user_id'], board_name))
+        
+        conn.commit()
+        
+        message = f'看板删除成功'
+        if content_count > 0:
+            message += f'，{content_count}个内容已移动到默认看板'
+        
+        return jsonify({'success': True, 'message': message})
+        
+    except Exception as e:
+        print(f"删除自定义看板失败: {e}")
+        return jsonify({'error': '删除失败'}), 500
     finally:
         conn.close()
 

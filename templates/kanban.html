@@ -171,7 +171,7 @@
             </div>
         </div>
         
-        <!-- 第三行：灵感市集、保密区、默认看板 -->
+        <!-- 第三行：灵感市集、保密区、自定义看板 -->
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                          <!-- 备忘录看板 -->
              <div class="kanban-card rounded-2xl shadow-card p-6 cursor-pointer" onclick="openKanban('inspiration')">
@@ -205,21 +205,26 @@
                 </div>
             </div>
             
-            <!-- 默认看板 -->
-            <div class="kanban-card rounded-2xl shadow-card p-6 cursor-pointer" onclick="openKanban('default')">
+            <!-- 自定义看板管理 -->
+            <div class="kanban-card rounded-2xl shadow-card p-6 cursor-pointer" onclick="openCustomKanbanManager()">
                 <div class="flex items-center justify-between mb-4">
-                    <div class="bg-gradient-to-r from-gray-500 to-gray-600 p-3 rounded-xl">
-                        <i class="fas fa-inbox text-white text-xl"></i>
+                    <div class="bg-gradient-to-r from-purple-500 to-indigo-500 p-3 rounded-xl">
+                        <i class="fas fa-cogs text-white text-xl"></i>
                     </div>
-                    <span id="default-count" class="text-sm text-text-secondary">0 项</span>
+                    <span id="custom-boards-count" class="text-sm text-text-secondary">0 个</span>
                 </div>
-                <h3 class="text-lg font-semibold text-text-primary mb-2">默认看板</h3>
-                <p class="text-text-secondary text-sm mb-4">未分类的内容</p>
+                <h3 class="text-lg font-semibold text-text-primary mb-2">自定义看板</h3>
+                <p class="text-text-secondary text-sm mb-4">创建和管理自定义看板规则</p>
                 <div class="flex items-center text-primary text-sm">
-                    <span>查看详情</span>
+                    <span>管理看板</span>
                     <i class="fas fa-arrow-right ml-2"></i>
                 </div>
             </div>
+        </div>
+        
+        <!-- 动态自定义看板展示区域 -->
+        <div id="dynamic-custom-boards" class="hidden">
+            <!-- 动态自定义看板将在这里显示 -->
         </div>
     </div>
 </div>
@@ -366,6 +371,103 @@
                 <button onclick="createShareLink()" 
                         class="px-6 py-2 bg-gradient-primary text-white rounded-lg hover:shadow-hover transition-all">
                     <i class="fas fa-share-alt mr-2"></i>创建分享链接
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 自定义看板管理模态框 -->
+<div id="custom-kanban-manager-modal" class="fixed inset-0 bg-black/50 backdrop-blur-sm hidden items-center justify-center z-50">
+    <div class="bg-white rounded-2xl shadow-soft max-w-4xl w-full mx-4 max-h-[90vh] overflow-hidden flex flex-col">
+        <!-- 管理模态框头部 -->
+        <div class="flex items-center justify-between p-6 border-b border-border-light">
+            <div class="flex items-center space-x-3">
+                <div class="bg-gradient-to-r from-purple-500 to-indigo-500 p-3 rounded-xl">
+                    <i class="fas fa-cogs text-white text-xl"></i>
+                </div>
+                <div>
+                    <h3 class="text-xl font-semibold text-text-primary">自定义看板管理</h3>
+                    <p class="text-text-secondary text-sm">创建和管理您的自定义看板规则</p>
+                </div>
+            </div>
+            <button onclick="closeCustomKanbanManager()" class="text-text-secondary hover:text-text-primary transition-colors">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+        
+        <!-- 管理模态框内容 -->
+        <div class="flex-1 overflow-y-auto p-6">
+            <!-- 添加新看板按钮 -->
+            <div class="mb-6">
+                <button onclick="showAddCustomKanbanForm()" 
+                        class="w-full p-4 border-2 border-dashed border-primary/30 rounded-xl hover:border-primary/50 hover:bg-primary/5 transition-all text-primary">
+                    <i class="fas fa-plus mr-2"></i>添加新的自定义看板
+                </button>
+            </div>
+            
+            <!-- 自定义看板列表 -->
+            <div id="custom-kanban-list" class="space-y-4">
+                <!-- 自定义看板项目将在这里动态加载 -->
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 添加/编辑自定义看板模态框 -->
+<div id="custom-kanban-form-modal" class="fixed inset-0 bg-black/50 backdrop-blur-sm hidden items-center justify-center z-50">
+    <div class="bg-white rounded-2xl shadow-soft max-w-2xl w-full mx-4 overflow-hidden">
+        <!-- 表单模态框头部 -->
+        <div class="flex items-center justify-between p-6 border-b border-border-light">
+            <h3 id="custom-kanban-form-title" class="text-xl font-semibold text-text-primary">添加自定义看板</h3>
+            <button onclick="closeCustomKanbanForm()" class="text-text-secondary hover:text-text-primary transition-colors">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+        
+        <!-- 表单内容 -->
+        <div class="p-6 space-y-6">
+            <!-- 看板名称 -->
+            <div>
+                <label class="block text-sm font-medium text-text-primary mb-2">看板名称</label>
+                <input type="text" id="custom-kanban-name" placeholder="请输入看板名称" 
+                       class="w-full px-4 py-3 border border-border-light rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all">
+            </div>
+            
+            <!-- 规则配置 -->
+            <div>
+                <label class="block text-sm font-medium text-text-primary mb-2">触发规则</label>
+                <p class="text-text-secondary text-sm mb-3">当输入内容包含以下关键字时，自动归类到此看板</p>
+                
+                <!-- 关键字输入 -->
+                <div class="space-y-3">
+                    <div>
+                        <label class="block text-xs text-text-secondary mb-1">关键字（多个关键字用逗号分隔）</label>
+                        <input type="text" id="custom-kanban-keywords" placeholder="例如：工作,项目,任务" 
+                               class="w-full px-3 py-2 border border-border-light rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all">
+                        <p class="text-xs text-text-secondary mt-1">输入内容包含任一关键字时将自动归类到此看板</p>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 看板描述 -->
+            <div>
+                <label class="block text-sm font-medium text-text-primary mb-2">看板描述（可选）</label>
+                <textarea id="custom-kanban-description" rows="3" placeholder="描述这个看板的用途..."
+                          class="w-full px-3 py-2 border border-border-light rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all resize-none"></textarea>
+            </div>
+        </div>
+        
+        <!-- 表单底部 -->
+        <div class="border-t border-border-light p-6">
+            <div class="flex justify-end space-x-4">
+                <button onclick="closeCustomKanbanForm()" 
+                        class="px-4 py-2 text-text-secondary border border-gray-300 rounded-lg hover:bg-gray-50 transition-all">
+                    取消
+                </button>
+                <button onclick="saveCustomKanban()" 
+                        class="px-6 py-2 bg-gradient-primary text-white rounded-lg hover:shadow-hover transition-all">
+                    <i class="fas fa-save mr-2"></i>保存看板
                 </button>
             </div>
         </div>
@@ -659,6 +761,12 @@ async function openKanban(type) {
             gradient: 'bg-gradient-to-r from-gray-500 to-gray-600',
             title: '自定义看板',
             description: '按规则汇聚的内容'
+        },
+        'default': {
+            icon: 'fas fa-inbox',
+            gradient: 'bg-gradient-to-r from-gray-500 to-gray-600',
+            title: '默认看板',
+            description: '未分类的内容'
         }
     };
     
@@ -2132,6 +2240,325 @@ function closeVaultResetModal() {
     if (modal) modal.remove();
 }
 
+// 自定义看板管理相关功能
+let currentEditingCustomKanban = null;
+
+// 打开自定义看板管理器
+async function openCustomKanbanManager() {
+    const modal = document.getElementById('custom-kanban-manager-modal');
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+    
+    // 加载现有的自定义看板
+    await loadCustomKanbanList();
+}
+
+// 关闭自定义看板管理器
+function closeCustomKanbanManager() {
+    const modal = document.getElementById('custom-kanban-manager-modal');
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+}
+
+// 加载自定义看板列表
+async function loadCustomKanbanList() {
+    try {
+        const response = await apiRequest('/api/custom-boards');
+        const boards = response.boards || [];
+        
+        const listContainer = document.getElementById('custom-kanban-list');
+        
+        if (boards.length === 0) {
+            listContainer.innerHTML = `
+                <div class="text-center py-8">
+                    <i class="fas fa-clipboard-list text-4xl text-text-secondary/30 mb-4"></i>
+                    <h3 class="text-lg font-semibold text-text-secondary mb-2">暂无自定义看板</h3>
+                    <p class="text-text-secondary">点击上方按钮创建您的第一个自定义看板</p>
+                </div>
+            `;
+            return;
+        }
+        
+        listContainer.innerHTML = boards.map(board => {
+            const rules = JSON.parse(board.rules_json || '{}');
+            const keywords = rules.keywords || [];
+            
+            return `
+                <div class="bg-gradient-card rounded-xl p-4 border border-border-light">
+                    <div class="flex items-start justify-between mb-3">
+                        <div class="flex-1">
+                            <h4 class="font-semibold text-text-primary mb-1">${board.name}</h4>
+                            <p class="text-text-secondary text-sm mb-2">${board.description || '无描述'}</p>
+                            <div class="flex flex-wrap gap-1">
+                                <span class="text-xs text-text-secondary">关键字：</span>
+                                ${keywords.length > 0 ? 
+                                    keywords.map(keyword => `<span class="bg-primary/10 text-primary px-2 py-1 rounded-full text-xs">${keyword}</span>`).join(' ') :
+                                    '<span class="text-xs text-text-secondary">无关键字</span>'
+                                }
+                            </div>
+                        </div>
+                        <div class="flex space-x-2">
+                            <button onclick="editCustomKanban(${board.id}, '${board.name.replace(/'/g, "\\'")}', '${(board.description || '').replace(/'/g, "\\'")}', '${keywords.join(',')}')" 
+                                    class="text-text-secondary hover:text-primary transition-colors" title="编辑">
+                                <i class="fas fa-edit"></i>
+                            </button>
+                            <button onclick="deleteCustomKanban(${board.id}, '${board.name.replace(/'/g, "\\'")}')" 
+                                    class="text-text-secondary hover:text-red-500 transition-colors" title="删除">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                            <button onclick="openCustomKanbanContent('${board.name.replace(/'/g, "\\'")}')" 
+                                    class="text-text-secondary hover:text-green-500 transition-colors" title="查看内容">
+                                <i class="fas fa-eye"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }).join('');
+        
+        // 更新看板数量
+        updateCustomKanbanCount(boards.length);
+        
+    } catch (error) {
+        console.error('加载自定义看板失败:', error);
+        showToast('加载自定义看板失败', 'error');
+    }
+}
+
+// 更新自定义看板数量
+function updateCustomKanbanCount(count) {
+    document.getElementById('custom-boards-count').textContent = `${count} 个`;
+}
+
+// 加载自定义看板数量（页面初始化用）
+async function loadCustomKanbanCount() {
+    try {
+        const response = await apiRequest('/api/custom-boards');
+        const boards = response.boards || [];
+        updateCustomKanbanCount(boards.length);
+        
+        // 动态显示自定义看板
+        displayDynamicCustomBoards(boards);
+    } catch (error) {
+        console.error('加载自定义看板数量失败:', error);
+        updateCustomKanbanCount(0);
+        displayDynamicCustomBoards([]);
+    }
+}
+
+// 动态显示自定义看板
+function displayDynamicCustomBoards(boards) {
+    const container = document.getElementById('dynamic-custom-boards');
+    
+    if (boards.length === 0) {
+        container.classList.add('hidden');
+        return;
+    }
+    
+    // 每行显示3个看板
+    const rows = [];
+    for (let i = 0; i < boards.length; i += 3) {
+        rows.push(boards.slice(i, i + 3));
+    }
+    
+    const rowsHTML = rows.map(row => `
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
+            ${row.map(board => {
+                const rules = JSON.parse(board.rules_json || '{}');
+                const keywords = rules.keywords || [];
+                const description = rules.description || '自定义规则看板';
+                
+                return `
+                    <div class="kanban-card rounded-2xl shadow-card p-6 cursor-pointer" onclick="openCustomKanbanContent('${board.name.replace(/'/g, "\\'")}')">
+                        <div class="flex items-center justify-between mb-4">
+                            <div class="bg-gradient-to-r from-indigo-500 to-purple-500 p-3 rounded-xl">
+                                <i class="fas fa-layer-group text-white text-xl"></i>
+                            </div>
+                            <span class="text-sm text-text-secondary">自定义</span>
+                        </div>
+                        <h3 class="text-lg font-semibold text-text-primary mb-2">${board.name}</h3>
+                        <p class="text-text-secondary text-sm mb-4">${description}</p>
+                        <div class="flex items-center text-primary text-sm">
+                            <span>查看内容</span>
+                            <i class="fas fa-arrow-right ml-2"></i>
+                        </div>
+                        ${keywords.length > 0 ? `
+                            <div class="mt-3 flex flex-wrap gap-1">
+                                <span class="text-xs text-text-secondary">触发词：</span>
+                                ${keywords.slice(0, 3).map(keyword => `<span class="bg-indigo-100 text-indigo-700 px-2 py-1 rounded-full text-xs">${keyword}</span>`).join(' ')}
+                                ${keywords.length > 3 ? `<span class="text-xs text-text-secondary">+${keywords.length - 3}个</span>` : ''}
+                            </div>
+                        ` : ''}
+                    </div>
+                `;
+            }).join('')}
+        </div>
+    `).join('');
+    
+    container.innerHTML = `
+        <div class="mb-6">
+            <h2 class="text-xl font-bold text-text-primary mb-2">
+                <i class="fas fa-layer-group mr-2 text-indigo-600"></i>
+                我的自定义看板
+            </h2>
+            <p class="text-text-secondary text-sm">基于关键字规则自动归类的看板</p>
+        </div>
+        ${rowsHTML}
+    `;
+    
+    container.classList.remove('hidden');
+}
+
+// 显示添加自定义看板表单
+function showAddCustomKanbanForm() {
+    currentEditingCustomKanban = null;
+    document.getElementById('custom-kanban-form-title').textContent = '添加自定义看板';
+    document.getElementById('custom-kanban-name').value = '';
+    document.getElementById('custom-kanban-keywords').value = '';
+    document.getElementById('custom-kanban-description').value = '';
+    
+    const modal = document.getElementById('custom-kanban-form-modal');
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+    
+    // 聚焦到名称输入框
+    setTimeout(() => {
+        document.getElementById('custom-kanban-name').focus();
+    }, 100);
+}
+
+// 编辑自定义看板
+function editCustomKanban(id, name, description, keywords) {
+    currentEditingCustomKanban = id;
+    document.getElementById('custom-kanban-form-title').textContent = '编辑自定义看板';
+    document.getElementById('custom-kanban-name').value = name;
+    document.getElementById('custom-kanban-keywords').value = keywords;
+    document.getElementById('custom-kanban-description').value = description;
+    
+    const modal = document.getElementById('custom-kanban-form-modal');
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+}
+
+// 关闭自定义看板表单
+function closeCustomKanbanForm() {
+    const modal = document.getElementById('custom-kanban-form-modal');
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+    currentEditingCustomKanban = null;
+}
+
+// 保存自定义看板
+async function saveCustomKanban() {
+    const name = document.getElementById('custom-kanban-name').value.trim();
+    const keywordsStr = document.getElementById('custom-kanban-keywords').value.trim();
+    const description = document.getElementById('custom-kanban-description').value.trim();
+    
+    if (!name) {
+        showToast('请输入看板名称', 'warning');
+        return;
+    }
+    
+    if (!keywordsStr) {
+        showToast('请至少输入一个关键字', 'warning');
+        return;
+    }
+    
+    const keywords = keywordsStr.split(',').map(k => k.trim()).filter(k => k);
+    if (keywords.length === 0) {
+        showToast('请输入有效的关键字', 'warning');
+        return;
+    }
+    
+    const rules = {
+        keywords: keywords
+    };
+    
+    try {
+        const url = currentEditingCustomKanban ? 
+            `/api/custom-boards/${currentEditingCustomKanban}` : 
+            '/api/custom-boards';
+        const method = currentEditingCustomKanban ? 'PUT' : 'POST';
+        
+        const response = await apiRequest(url, {
+            method: method,
+            body: JSON.stringify({
+                name: name,
+                description: description,
+                rules_json: JSON.stringify(rules)
+            })
+        });
+        
+        if (response.success) {
+            showToast(currentEditingCustomKanban ? '看板更新成功' : '看板创建成功', 'success');
+            closeCustomKanbanForm();
+            await loadCustomKanbanList();
+            
+            // 更新主页面的动态显示
+            await loadCustomKanbanCount();
+        } else {
+            showToast(response.error || '保存失败', 'error');
+        }
+    } catch (error) {
+        console.error('保存自定义看板失败:', error);
+        showToast('保存失败', 'error');
+    }
+}
+
+// 删除自定义看板
+async function deleteCustomKanban(id, name) {
+    if (!confirm(`确定要删除看板"${name}"吗？此操作不可撤销。`)) {
+        return;
+    }
+    
+    try {
+        const response = await apiRequest(`/api/custom-boards/${id}`, {
+            method: 'DELETE'
+        });
+        
+        if (response.success) {
+            showToast(response.message || '看板删除成功', 'success');
+            await loadCustomKanbanList();
+            
+            // 更新主页面的动态显示
+            await loadCustomKanbanCount();
+        } else {
+            showToast(response.error || '删除失败', 'error');
+        }
+    } catch (error) {
+        console.error('删除自定义看板失败:', error);
+        showToast('删除失败', 'error');
+    }
+}
+
+// 打开自定义看板内容
+async function openCustomKanbanContent(kanbanName) {
+    // 关闭管理模态框
+    closeCustomKanbanManager();
+    
+    // 设置当前看板为自定义看板
+    currentKanban = 'custom';
+    currentSubcategoryByType['custom'] = kanbanName;
+    
+    // 打开看板详情模态框
+    const modal = document.getElementById('kanban-modal');
+    const modalIcon = document.getElementById('modal-icon');
+    const modalTitle = document.getElementById('modal-title');
+    const modalDescription = document.getElementById('modal-description');
+    
+    // 设置模态框信息
+    modalIcon.className = 'p-3 rounded-xl bg-gradient-to-r from-purple-500 to-indigo-500';
+    modalIcon.innerHTML = '<i class="fas fa-layer-group text-white text-xl"></i>';
+    modalTitle.textContent = kanbanName;
+    modalDescription.textContent = '自定义看板内容';
+    
+    // 加载看板内容
+    await loadKanbanContent('custom');
+    
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+}
+
 // 页面加载时初始化
 document.addEventListener('DOMContentLoaded', async function() {
     // 先检查登录状态
@@ -2142,6 +2569,9 @@ document.addEventListener('DOMContentLoaded', async function() {
         
         updateKanbanStats();
         updateCalendarDisplay();
+        
+        // 加载自定义看板数量
+        loadCustomKanbanCount();
     }
 });
 </script>
