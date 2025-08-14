@@ -337,28 +337,25 @@ def try_classify_with_api(content, api_provider, api_key, text_model):
         system_prompt = """你是一个智能信息分类助手。请根据用户输入的内容，将其准确分类到以下看板之一，并提取相关标签。
 
 看板分类规则：
-1. calendar(日历) - 包含时间、日期、事件、会议、安排、提醒等
-   关键词：今天、明天、下周、月底、会议、活动、安排、提醒、日程、时间、点、分、小时、上午、下午、晚上
+1. todo(待办) - 需要完成的任务、工作项、行动项、会议、安排、提醒等
+   关键词：需要、要做、完成、任务、工作、办理、处理、解决、准备、联系、购买、学习、今天、明天、下周、月底、会议、活动、安排、提醒、日程、时间、点、分、小时、上午、下午、晚上
    
-2. todo(待办) - 需要完成的任务、工作项、行动项
-   关键词：需要、要做、完成、任务、工作、办理、处理、解决、准备、联系、购买、学习
-   
-3. inspiration(备忘录) - 想法、创意、笔记、备忘、随想
+2. inspiration(备忘录) - 想法、创意、笔记、备忘、随想
    关键词：想法、创意、点子、灵感、想到、记住、备忘、笔记、随想、感悟、思考
    
-4. links(链接) - 网址、链接、在线资源
+3. links(链接) - 网址、链接、在线资源
    关键词：http、www、.com、.cn、链接、网址、网站、在线、访问
    
-5. images(相册) - 图片、照片、截图、视觉内容
+4. images(相册) - 图片、照片、截图、视觉内容
    关键词：图片、照片、截图、拍照、相片、图像、画面、视频
    
-6. files(文件) - 文档、文件、资料
+5. files(文件) - 文档、文件、资料
    关键词：文件、文档、PDF、Word、Excel、PPT、资料、报告、材料
    
-7. password(保密) - 密码、账号、安全信息
+6. password(保密) - 密码、账号、安全信息
    关键词：密码、账号、用户名、登录、账户、密钥、安全、凭证
    
-8. default(默认) - 其他不明确分类的内容
+7. default(默认) - 其他不明确分类的内容
 
 请严格按照以下JSON格式返回结果：
 {
@@ -371,7 +368,7 @@ def try_classify_with_api(content, api_provider, api_key, text_model):
 }
 
 注意：
-- category必须是上述8种之一
+- category必须是上述7种之一（没有calendar分类，所有时间相关的内容都归类为todo）
 - title要简洁明了，体现内容主题
 - tags最多3个，提取关键信息
 - priority: 1(低) 2(中) 3(高)，根据紧急程度判断
@@ -489,8 +486,7 @@ def classify_content_local(content):
     content_lower = content.lower()
     
     # 关键词匹配规则
-    calendar_keywords = ['今天', '明天', '下周', '下月', '会议', '活动', '安排', '提醒', '日程', '时间', '点', '分', '小时', '上午', '下午', '晚上', '月底', '周末']
-    todo_keywords = ['需要', '要做', '完成', '任务', '工作', '办理', '处理', '解决', '准备', '联系', '购买', '学习', '做']
+    todo_keywords = ['需要', '要做', '完成', '任务', '工作', '办理', '处理', '解决', '准备', '联系', '购买', '学习', '做', '今天', '明天', '下周', '下月', '会议', '活动', '安排', '提醒', '日程', '时间', '点', '分', '小时', '上午', '下午', '晚上', '月底', '周末']
     inspiration_keywords = ['想法', '创意', '点子', '灵感', '想到', '记住', '备忘', '笔记', '随想', '感悟', '思考', '记录']
     links_keywords = ['http', 'www', '.com', '.cn', '.org', '链接', '网址', '网站', '在线', '访问']
     images_keywords = ['图片', '照片', '截图', '拍照', '相片', '图像', '画面', '视频']
@@ -506,7 +502,6 @@ def classify_content_local(content):
         return score
     
     scores = {
-        'calendar': calculate_score(calendar_keywords),
         'todo': calculate_score(todo_keywords),
         'inspiration': calculate_score(inspiration_keywords),
         'links': calculate_score(links_keywords),
@@ -520,7 +515,7 @@ def classify_content_local(content):
     
     # 生成简单标签
     tags = []
-    if best_category in ['calendar', 'todo']:
+    if best_category == 'todo':
         if any(keyword in content_lower for keyword in ['重要', '紧急', '急']):
             tags.append('紧急')
         if any(keyword in content_lower for keyword in ['工作', '项目']):
@@ -715,7 +710,7 @@ def chat():
     # AI分类或强制分类
     classification = classify_content(message, config)
     valid_categories = {
-        'calendar', 'todo', 'inspiration', 'links', 'images', 'files', 'password', 'default', 'custom'
+        'todo', 'inspiration', 'links', 'images', 'files', 'password', 'default', 'custom'
     }
     if forced_category in valid_categories:
         classification['category'] = forced_category
@@ -772,13 +767,8 @@ def chat():
 
     content_id = cursor.lastrowid
 
-    # 如果是待办或日历类型，双存一份到对方看板
-    duplicate_category = None
+    # 如果是待办类型，同步一份到日历作为时间维度参考
     if classification.get('category') == 'todo':
-        duplicate_category = 'calendar'
-    elif classification.get('category') == 'calendar':
-        duplicate_category = 'todo'
-    if duplicate_category:
         cursor.execute('''
             INSERT INTO content (
                 user_id, title, content, content_type, category, tags,
@@ -790,7 +780,7 @@ def chat():
             classification.get('title', message[:20]),
             message,
             'text',
-            duplicate_category,
+            'calendar',
             json.dumps(classification.get('tags', [])),
             classification.get('due_date'),
             classification.get('due_time'),
@@ -803,7 +793,7 @@ def chat():
     
     # 生成友好的回复消息
     category_names = {
-        'calendar': '日历',
+        'calendar': '日历（时间维度）',
         'todo': '待办事项',
         'inspiration': '备忘录',
         'links': '链接收集',
@@ -838,12 +828,9 @@ def chat():
             due_text += f" {classification['due_time']}"
         response_parts.append(f"📅 截止时间：{due_text}")
     
-    # 根据双存情况调整提示
-    if duplicate_category:
-        if classification.get('category') == 'todo':
-            response_parts.append('📌 已同步到【日历】')
-        elif classification.get('category') == 'calendar':
-            response_parts.append('📌 已同步到【待办事项】')
+    # 如果是待办事项，说明已同步到日历作为时间维度参考
+    if classification.get('category') == 'todo':
+        response_parts.append('📌 并同步到【日历】作为时间维度参考')
     response_text = '\n'.join(response_parts)
     
     # 保存对话历史

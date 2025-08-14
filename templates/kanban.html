@@ -20,11 +20,11 @@
                 <select id="category-filter" class="px-4 py-3 border border-border-light rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20">
                     <option value="">所有分类</option>
                     <option value="todo">待办事项</option>
-                                         <option value="inspiration">备忘录</option>
+                    <option value="inspiration">备忘录</option>
                     <option value="links">链接收集</option>
                     <option value="images">相册</option>
                     <option value="files">文件收集</option>
-                    <option value="calendar">日历</option>
+                    <option value="calendar">日历（时间维度）</option>
                     <option value="password">保密区</option>
                 </select>
                 <button onclick="applyFilter()" class="px-6 py-3 bg-gradient-primary text-white rounded-xl hover:shadow-hover transition-all">
@@ -47,8 +47,8 @@
                             <i class="fas fa-calendar-alt text-white text-xl"></i>
                         </div>
                         <div>
-                            <h3 class="text-lg font-bold text-text-primary">日历</h3>
-                            <span id="calendar-count" class="text-sm text-text-secondary">0 项事件</span>
+                            <h3 class="text-lg font-bold text-text-primary">日历（时间维度）</h3>
+                            <span id="calendar-count" class="text-sm text-text-secondary">0 项待办</span>
                         </div>
                     </div>
                     
@@ -298,7 +298,7 @@
                     <label class="block text-sm font-medium text-text-primary mb-3">选择权限级别</label>
                     <div class="space-y-3">
                         <label class="flex items-center space-x-3 cursor-pointer p-3 rounded-lg border hover:bg-gray-50 transition-colors">
-                            <input type="radio" name="permission" value="view" class="text-primary focus:ring-primary" checked>
+                            <input type="radio" name="permission" value="view" class="text-primary focus:ring-primary" checked onchange="onShareSettingsChange()">
                             <div class="flex-1">
                                 <div class="flex items-center space-x-2">
                                     <i class="fas fa-eye text-blue-500"></i>
@@ -309,7 +309,7 @@
                         </label>
                         
                         <label class="flex items-center space-x-3 cursor-pointer p-3 rounded-lg border hover:bg-gray-50 transition-colors">
-                            <input type="radio" name="permission" value="comment" class="text-primary focus:ring-primary">
+                            <input type="radio" name="permission" value="comment" class="text-primary focus:ring-primary" onchange="onShareSettingsChange()">
                             <div class="flex-1">
                                 <div class="flex items-center space-x-2">
                                     <i class="fas fa-comment text-green-500"></i>
@@ -320,7 +320,7 @@
                         </label>
                         
                         <label class="flex items-center space-x-3 cursor-pointer p-3 rounded-lg border hover:bg-gray-50 transition-colors">
-                            <input type="radio" name="permission" value="edit" class="text-primary focus:ring-primary">
+                            <input type="radio" name="permission" value="edit" class="text-primary focus:ring-primary" onchange="onShareSettingsChange()">
                             <div class="flex-1">
                                 <div class="flex items-center space-x-2">
                                     <i class="fas fa-edit text-orange-500"></i>
@@ -335,7 +335,7 @@
                 <!-- 过期时间设置 -->
                 <div>
                     <label class="block text-sm font-medium text-text-primary mb-3">分享有效期</label>
-                    <select id="expire-days" class="w-full px-3 py-2 border border-border-light rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20">
+                    <select id="expire-days" class="w-full px-3 py-2 border border-border-light rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20" onchange="onShareSettingsChange()">
                         <option value="1">1天</option>
                         <option value="3">3天</option>
                         <option value="7" selected>1周</option>
@@ -717,8 +717,8 @@ async function openKanban(type) {
         'calendar': {
             icon: 'fas fa-calendar-alt',
             gradient: 'bg-gradient-to-r from-purple-500 to-indigo-500',
-            title: '日历',
-            description: '时间轴展示待办事项和会议提醒'
+            title: '日历（时间维度）',
+            description: '按时间维度查看待办事项的时间轴'
         },
         'todo': {
             icon: 'fas fa-tasks',
@@ -819,16 +819,21 @@ async function loadKanbanContent(type) {
         // 渲染子分类标签（除日历）
         if (type !== 'calendar') {
             await renderSubcategoryTabs(type);
-            
-            // 为待办事项添加完成状态tabs
-            if (type === 'todo') {
-                await renderTodoCompletionTabs();
-            }
         } else {
             const tabs = document.getElementById('subcategory-tabs');
             if (tabs) tabs.remove();
+        }
+        
+        // 只为待办事项添加完成状态tabs
+        if (type === 'todo') {
+            await renderTodoCompletionTabs();
+        } else {
+            // 确保其他看板不显示待办状态tabs
             const todoTabs = document.getElementById('todo-completion-tabs');
             if (todoTabs) todoTabs.remove();
+            
+            // 重置待办完成状态过滤器，避免影响其他看板
+            currentTodoCompletionFilter = 'all';
         }
 
         const subc = currentSubcategoryByType[type] || '';
@@ -1089,10 +1094,40 @@ function shareKanban() {
     shareModal.classList.remove('hidden');
     shareModal.classList.add('flex');
     
-    // 重置表单
+    // 重置表单和按钮状态
+    resetShareForm();
+}
+
+// 重置分享表单
+function resetShareForm() {
+    // 重置表单选项
     document.querySelector('input[name="permission"][value="view"]').checked = true;
     document.getElementById('expire-days').value = '7';
+    
+    // 隐藏分享链接区域
     document.getElementById('share-link-section').classList.add('hidden');
+    
+    // 重置创建按钮状态
+    resetCreateShareButton();
+}
+
+// 重置创建分享按钮状态
+function resetCreateShareButton() {
+    const createButton = document.querySelector('button[onclick="createShareLink()"]');
+    if (createButton) {
+        createButton.innerHTML = '<i class="fas fa-share-alt mr-2"></i>创建分享链接';
+        createButton.disabled = false;
+        createButton.classList.remove('opacity-50');
+    }
+}
+
+// 分享设置改变时的处理
+function onShareSettingsChange() {
+    // 隐藏之前的分享链接
+    document.getElementById('share-link-section').classList.add('hidden');
+    
+    // 重置按钮状态，允许用户重新创建分享链接
+    resetCreateShareButton();
 }
 
 // 关闭分享模态框
@@ -1100,6 +1135,9 @@ function closeShareModal() {
     const shareModal = document.getElementById('share-modal');
     shareModal.classList.add('hidden');
     shareModal.classList.remove('flex');
+    
+    // 关闭时重置表单，确保下次打开是全新状态
+    resetShareForm();
 }
 
 // 创建分享链接
@@ -1124,11 +1162,11 @@ async function createShareLink() {
             document.getElementById('share-url').value = response.share_url;
             document.getElementById('share-link-section').classList.remove('hidden');
             
-            // 更新按钮文本
+            // 更新按钮文本为"重新创建"，保持可点击状态
             const createButton = document.querySelector('button[onclick="createShareLink()"]');
-            createButton.innerHTML = '<i class="fas fa-check mr-2"></i>已创建';
-            createButton.disabled = true;
-            createButton.classList.add('opacity-50');
+            createButton.innerHTML = '<i class="fas fa-redo mr-2"></i>重新创建链接';
+            createButton.disabled = false;
+            createButton.classList.remove('opacity-50');
             
             showToast('分享链接创建成功！', 'success');
         } else {
