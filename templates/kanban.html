@@ -20,7 +20,7 @@
                 <select id="category-filter" class="px-4 py-3 border border-border-light rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20">
                     <option value="">所有分类</option>
                     <option value="todo">待办事项</option>
-                    <option value="inspiration">备忘录</option>
+                                         <option value="inspiration">备忘录</option>
                     <option value="links">链接收集</option>
                     <option value="images">相册</option>
                     <option value="files">文件收集</option>
@@ -104,18 +104,31 @@
             </div>
             
             <!-- 待办事项看板 -->
-            <div class="kanban-card rounded-2xl shadow-card p-8 cursor-pointer" onclick="openKanban('todo')">
-                <div class="flex items-center justify-between mb-6">
-                    <div class="bg-gradient-to-r from-blue-500 to-cyan-500 p-4 rounded-xl">
-                        <i class="fas fa-tasks text-white text-2xl"></i>
+            <div class="kanban-card rounded-2xl shadow-card p-6">
+                <div class="flex items-center justify-between mb-4">
+                    <div class="flex items-center space-x-3">
+                        <div class="bg-gradient-to-r from-blue-500 to-cyan-500 p-3 rounded-xl">
+                            <i class="fas fa-tasks text-white text-xl"></i>
+                        </div>
+                        <div>
+                            <h3 class="text-lg font-bold text-text-primary">待办事项</h3>
+                            <span id="todo-count" class="text-sm text-text-secondary">0 项</span>
+                        </div>
                     </div>
-                    <span id="todo-count" class="text-text-secondary bg-gray-100 px-3 py-1 rounded-full text-sm font-medium">0 项</span>
+                    <button onclick="openKanban('todo')" 
+                            class="px-3 py-2 text-primary hover:bg-blue-50 rounded-lg transition-colors">
+                        <span class="text-sm">管理任务</span>
+                        <i class="fas fa-arrow-right ml-1"></i>
+                    </button>
                 </div>
-                <h3 class="text-xl font-bold text-text-primary mb-3">待办事项</h3>
-                <p class="text-text-secondary mb-6">管理你的任务清单，支持打勾标记完成、按优先级排序</p>
-                <div class="flex items-center text-primary font-medium">
-                    <span>管理任务</span>
-                    <i class="fas fa-arrow-right ml-2"></i>
+                
+                <p class="text-text-secondary text-sm mb-4">管理你的任务清单，支持打勾标记完成、按优先级排序</p>
+                
+                <!-- 最近待办事项列表 -->
+                <div id="recent-todos" class="space-y-3">
+                    <div class="text-center py-4 text-text-secondary">
+                        <i class="fas fa-spinner fa-spin mr-2"></i>加载中...
+                    </div>
                 </div>
             </div>
         </div>
@@ -608,32 +621,161 @@
 .line-clamp-2 {
     display: -webkit-box;
     -webkit-line-clamp: 2;
+    line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
 }
 
-.grid-item-hover {
-    transition: all 0.2s ease;
+.gallery-grid-item {
+    position: relative;
+    border-radius: 16px;
+    overflow: hidden;
+    background: linear-gradient(145deg, #ffffff, #f8fafc);
+    border: 2px solid transparent;
+    background-clip: padding-box;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05), 
+                0 1px 3px rgba(0, 0, 0, 0.1);
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-.grid-item-hover:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-}
-
-.image-overlay {
-    background: linear-gradient(to top, rgba(0, 0, 0, 0.6) 0%, transparent 50%);
+.gallery-grid-item::before {
+    content: '';
     position: absolute;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    height: 50%;
+    inset: 0;
+    padding: 2px;
+    background: linear-gradient(135deg, 
+        #667eea 0%, 
+        #764ba2 25%, 
+        #f093fb 50%, 
+        #f5576c 75%, 
+        #4facfe 100%);
+    border-radius: inherit;
+    mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    mask-composite: xor;
+    -webkit-mask-composite: xor;
     opacity: 0;
     transition: opacity 0.3s ease;
 }
 
-.image-overlay.show {
+.gallery-grid-item:hover::before {
     opacity: 1;
+}
+
+.gallery-grid-item:hover {
+    transform: translateY(-4px) scale(1.02);
+    box-shadow: 0 8px 25px rgba(0, 0, 0, 0.12), 
+                0 4px 10px rgba(0, 0, 0, 0.08),
+                0 0 0 1px rgba(102, 126, 234, 0.1);
+}
+
+.gallery-grid-item:active {
+    transform: translateY(-2px) scale(1.01);
+}
+
+.gallery-image-container {
+    position: relative;
+    overflow: hidden;
+    border-radius: 12px 12px 0 0;
+}
+
+.gallery-image {
+    width: 100%;
+    height: 192px;
+    object-fit: cover;
+    transition: transform 0.3s ease;
+}
+
+.gallery-grid-item:hover .gallery-image {
+    transform: scale(1.05);
+}
+
+.gallery-overlay {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, 
+        rgba(102, 126, 234, 0.1) 0%, 
+        rgba(118, 75, 162, 0.1) 50%, 
+        rgba(240, 147, 251, 0.1) 100%);
+    opacity: 0;
+    transition: opacity 0.3s ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.gallery-grid-item:hover .gallery-overlay {
+    opacity: 1;
+}
+
+.gallery-zoom-icon {
+    background: rgba(255, 255, 255, 0.9);
+    backdrop-filter: blur(10px);
+    border-radius: 50%;
+    width: 48px;
+    height: 48px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #667eea;
+    transform: scale(0.8);
+    transition: transform 0.3s ease;
+}
+
+.gallery-grid-item:hover .gallery-zoom-icon {
+    transform: scale(1);
+}
+
+.gallery-content {
+    padding: 16px;
+    background: rgba(255, 255, 255, 0.95);
+    backdrop-filter: blur(10px);
+}
+
+.gallery-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+}
+
+.gallery-action-btn {
+    padding: 6px;
+    border-radius: 8px;
+    transition: all 0.2s ease;
+    color: #64748b;
+}
+
+.gallery-action-btn:hover {
+    background: rgba(102, 126, 234, 0.1);
+    color: #667eea;
+    transform: scale(1.1);
+}
+
+.gallery-tag {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+    padding: 4px 8px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 500;
+    box-shadow: 0 2px 4px rgba(102, 126, 234, 0.2);
+}
+
+.download-btn {
+    background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+    color: white;
+    border: none;
+    padding: 6px 12px;
+    border-radius: 8px;
+    font-size: 11px;
+    font-weight: 500;
+    transition: all 0.2s ease;
+    box-shadow: 0 2px 4px rgba(79, 172, 254, 0.2);
+}
+
+.download-btn:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 8px rgba(79, 172, 254, 0.3);
 }
 </style>
 
@@ -855,10 +997,10 @@ async function loadKanbanContent(type) {
             const tabs = document.getElementById('subcategory-tabs');
             if (tabs) tabs.remove();
         }
-        
+            
         // 只为待办事项添加完成状态tabs
-        if (type === 'todo') {
-            await renderTodoCompletionTabs();
+            if (type === 'todo') {
+                await renderTodoCompletionTabs();
         } else {
             // 确保其他看板不显示待办状态tabs
             const todoTabs = document.getElementById('todo-completion-tabs');
@@ -923,75 +1065,269 @@ async function loadKanbanContent(type) {
             const content = document.getElementById('kanban-content');
             content.innerHTML = '';
             
-            // 如果是相册类型，使用宫格布局
-            if (contentType === 'images') {
-                // 创建宫格容器
-                const gridContainer = document.createElement('div');
-                gridContainer.className = 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4';
+                         // 如果是相册类型，使用宫格布局
+             if (contentType === 'images') {
+                 // 创建批量操作控制栏
+                 const controlBar = document.createElement('div');
+                 controlBar.className = 'flex items-center justify-between mb-4 p-3 bg-gray-50 rounded-lg border';
+                 controlBar.innerHTML = `
+                     <div class="flex items-center space-x-4">
+                         <label class="flex items-center space-x-2 cursor-pointer">
+                             <input type="checkbox" id="select-all-images" 
+                                    class="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                                    onchange="toggleSelectAllImages(this.checked)" />
+                             <span class="text-sm font-medium text-gray-700">全选</span>
+                         </label>
+                         <span class="text-sm text-gray-500" id="selection-count">已选择 0 项</span>
+                         <button id="batch-delete-images-btn" 
+                                 class="px-3 py-1.5 bg-red-500 text-white text-sm rounded-lg hover:bg-red-600 transition-colors disabled:bg-gray-300 disabled:cursor-not-allowed"
+                                 onclick="deleteBatchFiles()" disabled>
+                             <i class="fas fa-trash mr-1"></i>删除选中
+                         </button>
+                         <button id="batch-share-images-btn" 
+                                 class="px-3 py-1.5 bg-blue-500 text-white text-sm rounded-lg hover:bg-blue-600 transition-colors disabled:bg-gray-300 disabled:cursor-not-allowed"
+                                 onclick="shareSelectedFiles()" disabled>
+                             <i class="fas fa-share-alt mr-1"></i>分享选中
+                         </button>
+                     </div>
+                     <div class="text-sm text-gray-500">
+                         共 ${items.length} 张图片
+                     </div>
+                 `;
+                 content.appendChild(controlBar);
+                 
+                 // 创建宫格容器
+                 const gridContainer = document.createElement('div');
+                 gridContainer.className = 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4';
                 
+                                 items.forEach(item => {
+                     const gridItem = document.createElement('div');
+                     gridItem.className = 'gallery-grid-item';
+                     
+                     const tags = item.tags && item.tags.length > 0 ? 
+                         item.tags.map(tag => `<span class="gallery-tag">${tag}</span>`).join(' ') : '';
+                     
+                     let imageContent = '';
+                     if (item.content_type === 'file' && item.file_path) {
+                         const thumbUrl = item.file_path.startsWith('/') ? item.file_path : '/' + item.file_path;
+                         imageContent = `
+                             <div class="gallery-image-container cursor-pointer" onclick="openImagePreview('${thumbUrl}')">
+                                 <img src="${thumbUrl}" alt="${item.title || ''}" 
+                                      class="gallery-image"
+                                      onerror="this.src='data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjAwIiBoZWlnaHQ9IjIwMCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cmVjdCB3aWR0aD0iMTAwJSIgaGVpZ2h0PSIxMDAlIiBmaWxsPSIjZjNmNGY2Ii8+PHRleHQgeD0iNTAlIiB5PSI1MCUiIGZvbnQtZmFtaWx5PSJBcmlhbCwgc2Fucy1zZXJpZiIgZm9udC1zaXplPSIxNiIgZmlsbD0iIzY0NzQ4YiIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZHk9Ii4zZW0iPueUm+eJh+acquWKoOi9veWksei0pTwvdGV4dD48L3N2Zz4='; this.onerror=null;" />
+                                 <div class="gallery-overlay">
+                                     <div class="gallery-zoom-icon">
+                                         <i class="fas fa-search-plus"></i>
+                                     </div>
+                                 </div>
+                             </div>
+                         `;
+                     } else {
+                         imageContent = `
+                             <div class="gallery-image-container">
+                                 <div class="gallery-image bg-gradient-to-br from-gray-100 to-gray-200 flex items-center justify-center">
+                                     <div class="text-center text-gray-400">
+                                         <i class="fas fa-image text-4xl mb-2"></i>
+                                         <p class="text-sm">无图片</p>
+                                     </div>
+                                 </div>
+                             </div>
+                         `;
+                     }
+                     
+                     gridItem.innerHTML = `
+                         ${imageContent}
+                         <div class="gallery-content">
+                             <div class="gallery-actions">
+                                 <div class="flex items-center space-x-2">
+                                     <i class="fas fa-images text-pink-500"></i>
+                                     <label class="flex items-center space-x-1 cursor-pointer">
+                                         <input type="checkbox" class="file-selection-checkbox" data-file-id="${item.id}" 
+                                                onchange="updateFileSelectionUI()" />
+                                         <span class="text-xs text-gray-500">选择</span>
+                                     </label>
+                                 </div>
+                                 <div class="flex space-x-1">
+                                     <button onclick="editItem(${item.id})" class="gallery-action-btn" title="编辑">
+                                         <i class="fas fa-edit"></i>
+                                     </button>
+                                     <button onclick="deleteItem(${item.id})" class="gallery-action-btn" title="删除">
+                                         <i class="fas fa-trash"></i>
+                                     </button>
+                                 </div>
+                             </div>
+                             
+                             ${item.content ? `<p class="text-gray-700 text-sm mb-3 line-clamp-2">${item.content}</p>` : ''}
+                             
+                             <div class="flex items-center space-x-2 mb-3">
+                                 <a href="/download/${item.id}" class="download-btn">
+                                     <i class="fas fa-download mr-1"></i>下载
+                                 </a>
+                             </div>
+                             
+                             <div class="flex justify-between items-center">
+                                 <div class="flex flex-wrap gap-1">${tags}</div>
+                                 <span class="text-xs text-gray-500">${formatDateTime(item.created_at)}</span>
+                             </div>
+                         </div>
+                     `;
+                     
+                     gridContainer.appendChild(gridItem);
+                 });
+                
+                content.appendChild(gridContainer);
+                return;
+            }
+            
+            // 如果是文件类型，使用优化的文件布局
+            if (contentType === 'files') {
+                // 创建批量操作控制栏
+                const controlBar = document.createElement('div');
+                controlBar.className = 'flex items-center justify-between mb-4 p-3 bg-gray-50 rounded-lg border';
+                controlBar.innerHTML = `
+                    <div class="flex items-center space-x-4">
+                        <label class="flex items-center space-x-2 cursor-pointer">
+                            <input type="checkbox" id="select-all-files" 
+                                   class="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                                   onchange="toggleSelectAllFiles(this.checked)" />
+                            <span class="text-sm font-medium text-gray-700">全选</span>
+                        </label>
+                        <span class="text-sm text-gray-500" id="selection-count">已选择 0 项</span>
+                        <button id="batch-delete-files-btn" 
+                                class="px-3 py-1.5 bg-red-500 text-white text-sm rounded-lg hover:bg-red-600 transition-colors disabled:bg-gray-300 disabled:cursor-not-allowed"
+                                onclick="deleteBatchFiles()" disabled>
+                            <i class="fas fa-trash mr-1"></i>删除选中
+                        </button>
+                        <button id="batch-share-files-btn" 
+                                class="px-3 py-1.5 bg-blue-500 text-white text-sm rounded-lg hover:bg-blue-600 transition-colors disabled:bg-gray-300 disabled:cursor-not-allowed"
+                                onclick="shareSelectedFiles()" disabled>
+                            <i class="fas fa-share-alt mr-1"></i>分享选中
+                        </button>
+                    </div>
+                    <div class="text-sm text-gray-500">
+                        共 ${items.length} 个文件
+                    </div>
+                `;
+                content.appendChild(controlBar);
                 items.forEach(item => {
-                    const gridItem = document.createElement('div');
-                    gridItem.className = 'bg-white rounded-xl shadow-sm overflow-hidden grid-item-hover';
+                    const fileItem = document.createElement('div');
+                    fileItem.className = 'bg-white rounded-xl border border-gray-200 p-4 hover:shadow-md transition-all';
                     
                     const tags = item.tags && item.tags.length > 0 ? 
                         item.tags.map(tag => `<span class="bg-primary/10 text-primary px-2 py-1 rounded-full text-xs">${tag}</span>`).join(' ') : '';
                     
-                    let imageContent = '';
-                    if (item.content_type === 'file' && item.file_path) {
-                        const thumbUrl = item.file_path.startsWith('/') ? item.file_path : '/' + item.file_path;
-                        imageContent = `
-                            <div class="relative group cursor-pointer" onclick="openImagePreview('${thumbUrl}')">
-                                <img src="${thumbUrl}" alt="${item.title || ''}" 
-                                     class="w-full h-48 object-cover"
-                                     onerror="this.src='data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjAwIiBoZWlnaHQ9IjIwMCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cmVjdCB3aWR0aD0iMTAwJSIgaGVpZ2h0PSIxMDAlIiBmaWxsPSIjZjNmNGY2Ii8+PHRleHQgeD0iNTAlIiB5PSI1MCUiIGZvbnQtZmFtaWx5PSJBcmlhbCwgc2Fucy1zZXJpZiIgZm9udC1zaXplPSIxNiIgZmlsbD0iIzY0NzQ4YiIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZHk9Ii4zZW0iPueUm+eJh+acquWKoOi9veWksei0pTwvdGV4dD48L3N2Zz4='; this.onerror=null;" />
-                                <div class="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-all duration-200 flex items-center justify-center">
-                                    <i class="fas fa-search-plus text-white text-xl opacity-0 group-hover:opacity-100 transition-opacity"></i>
-                                </div>
-                            </div>
-                        `;
+                    // 文件图标和类型判断
+                    let fileIcon = 'fas fa-file';
+                    let iconColor = 'text-gray-500';
+                    
+                    if (item.file_path) {
+                        const extension = item.file_path.split('.').pop().toLowerCase();
+                        switch (extension) {
+                            case 'pdf':
+                                fileIcon = 'fas fa-file-pdf';
+                                iconColor = 'text-red-500';
+                                break;
+                            case 'doc':
+                            case 'docx':
+                                fileIcon = 'fas fa-file-word';
+                                iconColor = 'text-blue-500';
+                                break;
+                            case 'xls':
+                            case 'xlsx':
+                                fileIcon = 'fas fa-file-excel';
+                                iconColor = 'text-green-500';
+                                break;
+                            case 'ppt':
+                            case 'pptx':
+                                fileIcon = 'fas fa-file-powerpoint';
+                                iconColor = 'text-orange-500';
+                                break;
+                            case 'zip':
+                            case 'rar':
+                            case '7z':
+                                fileIcon = 'fas fa-file-archive';
+                                iconColor = 'text-purple-500';
+                                break;
+                            case 'jpg':
+                            case 'jpeg':
+                            case 'png':
+                            case 'gif':
+                            case 'webp':
+                                fileIcon = 'fas fa-file-image';
+                                iconColor = 'text-pink-500';
+                                break;
+                            case 'mp4':
+                            case 'avi':
+                            case 'mov':
+                            case 'wmv':
+                                fileIcon = 'fas fa-file-video';
+                                iconColor = 'text-purple-600';
+                                break;
+                            case 'mp3':
+                            case 'wav':
+                            case 'flac':
+                                fileIcon = 'fas fa-file-audio';
+                                iconColor = 'text-indigo-500';
+                                break;
+                            default:
+                                fileIcon = 'fas fa-file';
+                                iconColor = 'text-gray-500';
+                        }
                     }
                     
-                    gridItem.innerHTML = `
-                        ${imageContent}
-                        <div class="p-3">
-                            <div class="flex justify-between items-start mb-2">
-                                <div class="flex items-center space-x-2">
-                                    <i class="fas fa-images text-pink-500"></i>
-                                    <label class="flex items-center space-x-1 cursor-pointer">
-                                        <input type="checkbox" class="file-selection-checkbox" data-file-id="${item.id}" 
-                                               onchange="updateFileSelectionUI()" />
-                                        <span class="text-xs text-text-secondary">选择</span>
-                                    </label>
-                                </div>
-                                <div class="flex space-x-1">
-                                    <button onclick="editItem(${item.id})" class="text-text-secondary hover:text-primary transition-colors p-1">
-                                        <i class="fas fa-edit text-sm"></i>
-                                    </button>
-                                    <button onclick="deleteItem(${item.id})" class="text-text-secondary hover:text-red-500 transition-colors p-1">
-                                        <i class="fas fa-trash text-sm"></i>
-                                    </button>
+                    fileItem.innerHTML = `
+                        <!-- 文件标题和日期行 -->
+                        <div class="flex justify-between items-start mb-3">
+                            <div class="flex items-center space-x-3 flex-1">
+                                <i class="${fileIcon} ${iconColor} text-2xl"></i>
+                                <div class="flex-1 min-w-0">
+                                    <p class="text-gray-900 font-medium truncate">上传的文件：${item.content || '未命名文件'}</p>
                                 </div>
                             </div>
-                            
-                            ${item.content ? `<p class="text-text-secondary text-sm mb-2 line-clamp-2">${item.content}</p>` : ''}
-                            
-                            <div class="flex items-center space-x-2 mb-2">
-                                <a href="/download/${item.id}" class="text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded hover:bg-blue-200 transition-colors">
-                                    <i class="fas fa-download mr-1"></i>下载
+                            <span class="text-xs text-gray-500 ml-2 whitespace-nowrap">${formatDateTime(item.created_at)}</span>
+                        </div>
+                        
+                        <!-- 操作区域 -->
+                        <div class="flex items-center justify-between">
+                            <div class="flex items-center space-x-3">
+                                <!-- 选择框 -->
+                                <label class="flex items-center space-x-2 cursor-pointer">
+                                    <input type="checkbox" class="file-selection-checkbox rounded border-gray-300 text-blue-600 focus:ring-blue-500" 
+                                           data-file-id="${item.id}" onchange="updateFileSelectionUI()" />
+                                    <span class="text-sm text-gray-600">选择</span>
+                                </label>
+                                
+                                <!-- 下载按钮 -->
+                                <a href="/download/${item.id}" 
+                                   class="inline-flex items-center px-3 py-1.5 bg-blue-50 text-blue-700 text-sm rounded-lg hover:bg-blue-100 transition-colors">
+                                    <i class="fas fa-download mr-1.5"></i>下载
                                 </a>
                             </div>
                             
-                            <div class="flex justify-between items-center">
-                                <div class="flex flex-wrap gap-1">${tags}</div>
-                                <span class="text-xs text-text-secondary">${formatDateTime(item.created_at)}</span>
+                            <!-- 编辑和删除按钮 -->
+                            <div class="flex items-center space-x-2">
+                                <button onclick="editItem(${item.id})" 
+                                        class="p-2 text-gray-400 hover:text-blue-600 transition-colors rounded-lg hover:bg-blue-50"
+                                        title="编辑">
+                                    <i class="fas fa-edit"></i>
+                                </button>
+                                <button onclick="deleteItem(${item.id})" 
+                                        class="p-2 text-gray-400 hover:text-red-600 transition-colors rounded-lg hover:bg-red-50"
+                                        title="删除">
+                                    <i class="fas fa-trash"></i>
+                                </button>
                             </div>
                         </div>
+                        
+                        <!-- 标签区域 -->
+                        ${tags ? `<div class="flex flex-wrap gap-2 mt-3">${tags}</div>` : ''}
+                        
+                        <!-- 优先级显示 -->
+                        ${item.priority > 1 ? `<div class="mt-2"><span class="bg-${item.priority === 3 ? 'red' : 'orange'}-100 text-${item.priority === 3 ? 'red' : 'orange'}-800 px-2 py-1 rounded-full text-xs">${item.priority === 3 ? '高优先级' : '中优先级'}</span></div>` : ''}
                     `;
                     
-                    gridContainer.appendChild(gridItem);
+                    content.appendChild(fileItem);
                 });
-                
-                content.appendChild(gridContainer);
                 return;
             }
             
@@ -1887,8 +2223,96 @@ function updateCountdowns() {
     });
 }
 
+// 加载最近待办事项到面板
+async function loadRecentTodos() {
+    try {
+        const response = await apiRequest('/api/content/todo?limit=5');
+        const todos = response || [];
+        const container = document.getElementById('recent-todos');
+        
+        if (todos.length === 0) {
+            container.innerHTML = `
+                <div class="text-center py-6 text-text-secondary">
+                    <i class="fas fa-clipboard-list text-2xl mb-2"></i>
+                    <p class="text-sm">暂无待办事项</p>
+                    <p class="text-xs mt-1">开始添加你的第一个任务吧！</p>
+                </div>
+            `;
+            return;
+        }
+        
+        // 只显示前5条未完成的待办事项
+        const incompleteTodos = todos.filter(todo => !todo.is_completed).slice(0, 5);
+        
+        // 如果未完成的不足5条，补充已完成的
+        if (incompleteTodos.length < 5) {
+            const completedTodos = todos.filter(todo => todo.is_completed).slice(0, 5 - incompleteTodos.length);
+            incompleteTodos.push(...completedTodos);
+        }
+        
+        const recentTodos = incompleteTodos;
+        
+        container.innerHTML = recentTodos.map(todo => {
+            const isCompleted = todo.is_completed;
+            const isOverdue = todo.due_date && new Date(`${todo.due_date} ${todo.due_time || '23:59'}`.replace(/-/g, '/')) < new Date();
+            const countdown = computeCountdown(todo.due_date, todo.due_time);
+            
+            return `
+                <div class="flex items-center space-x-3 p-3 rounded-lg border border-gray-100 hover:bg-gray-50 transition-colors group">
+                    <input type="checkbox" ${isCompleted ? 'checked' : ''} 
+                           onchange="toggleTodoComplete(${todo.id}, this.checked)" 
+                           class="text-blue-600 focus:ring-blue-500 rounded">
+                    <div class="flex-1 min-w-0">
+                        <p class="text-sm font-medium text-text-primary truncate ${isCompleted ? 'line-through text-gray-500' : ''}"
+                           title="${todo.content}">
+                            ${todo.content}
+                        </p>
+                        <div class="flex items-center space-x-2 mt-1">
+                            ${todo.priority > 1 ? `
+                                <span class="px-1.5 py-0.5 text-xs rounded-full ${todo.priority === 3 ? 'bg-red-100 text-red-700' : 'bg-orange-100 text-orange-700'}">
+                                    ${todo.priority === 3 ? '高' : '中'}
+                                </span>
+                            ` : ''}
+                            ${countdown ? `
+                                <span class="text-xs px-2 py-1 rounded-full ${isOverdue && !isCompleted ? 'bg-red-100 text-red-700' : 'bg-blue-100 text-blue-700'}" 
+                                      title="距离截止时间">
+                                    <i class="fas fa-clock mr-1"></i>${countdown}
+                                </span>
+                            ` : ''}
+                            ${todo.due_date ? `
+                                <span class="text-xs text-gray-500">
+                                    <i class="fas fa-calendar mr-1"></i>${todo.due_date}${todo.due_time ? ' ' + todo.due_time : ''}
+                                </span>
+                            ` : ''}
+                        </div>
+                    </div>
+                    <button onclick="openKanban('todo')" 
+                            class="opacity-0 group-hover:opacity-100 p-1 text-gray-400 hover:text-primary transition-all"
+                            title="查看详情">
+                        <i class="fas fa-external-link-alt text-xs"></i>
+                    </button>
+                </div>
+            `;
+        }).join('');
+        
+    } catch (error) {
+        console.error('Failed to load recent todos:', error);
+        document.getElementById('recent-todos').innerHTML = `
+            <div class="text-center py-4 text-red-500">
+                <i class="fas fa-exclamation-triangle mr-2"></i>加载失败
+            </div>
+        `;
+    }
+}
+
 // 启动倒计时更新定时器
-setInterval(updateCountdowns, 30000); // 每30秒更新一次
+setInterval(() => {
+    updateCountdowns();
+    // 同时更新面板中的待办事项倒数时间
+    if (document.getElementById('recent-todos')) {
+        loadRecentTodos();
+    }
+}, 60000); // 每分钟更新一次
 
 // 页面加载时立即更新一次
 document.addEventListener('DOMContentLoaded', function() {
@@ -1918,6 +2342,57 @@ async function checkLoginStatus() {
 // 文件选择相关功能
 let selectedFiles = new Set();
 
+// 全选/取消全选图片
+function toggleSelectAllImages(checked) {
+    const checkboxes = document.querySelectorAll('.file-selection-checkbox');
+    checkboxes.forEach(checkbox => {
+        checkbox.checked = checked;
+    });
+    updateFileSelectionUI();
+    updateSelectionCount();
+}
+
+// 全选/取消全选文件
+function toggleSelectAllFiles(checked) {
+    const checkboxes = document.querySelectorAll('.file-selection-checkbox');
+    checkboxes.forEach(checkbox => {
+        checkbox.checked = checked;
+    });
+    updateFileSelectionUI();
+    updateSelectionCount();
+}
+
+// 更新选择计数显示
+function updateSelectionCount() {
+    const countElement = document.getElementById('selection-count');
+    const selectAllImagesCheckbox = document.getElementById('select-all-images');
+    const selectAllFilesCheckbox = document.getElementById('select-all-files');
+    
+    if (countElement) {
+        countElement.textContent = `已选择 ${selectedFiles.size} 项`;
+    }
+    
+    // 更新全选复选框状态
+    const totalCheckboxes = document.querySelectorAll('.file-selection-checkbox').length;
+    const updateCheckboxState = (checkbox) => {
+        if (checkbox) {
+            if (selectedFiles.size === 0) {
+                checkbox.checked = false;
+                checkbox.indeterminate = false;
+            } else if (selectedFiles.size === totalCheckboxes) {
+                checkbox.checked = true;
+                checkbox.indeterminate = false;
+            } else {
+                checkbox.checked = false;
+                checkbox.indeterminate = true;
+            }
+        }
+    };
+    
+    updateCheckboxState(selectAllImagesCheckbox);
+    updateCheckboxState(selectAllFilesCheckbox);
+}
+
 function updateFileSelectionUI() {
     const checkboxes = document.querySelectorAll('.file-selection-checkbox');
     selectedFiles.clear();
@@ -1928,21 +2403,99 @@ function updateFileSelectionUI() {
         }
     });
     
-    // 显示或隐藏分享按钮
-    let shareButton = document.getElementById('share-selected-files-btn');
-    if (selectedFiles.size > 0) {
-        if (!shareButton) {
-            shareButton = document.createElement('button');
-            shareButton.id = 'share-selected-files-btn';
-            shareButton.className = 'fixed bottom-6 right-6 bg-gradient-primary text-white px-4 py-3 rounded-full shadow-lg hover:shadow-xl transition-all z-40';
-            shareButton.innerHTML = `<i class="fas fa-share-alt mr-2"></i>分享选中文件 (${selectedFiles.size})`;
-            shareButton.onclick = shareSelectedFiles;
-            document.body.appendChild(shareButton);
-        } else {
-            shareButton.innerHTML = `<i class="fas fa-share-alt mr-2"></i>分享选中文件 (${selectedFiles.size})`;
+    // 更新控制栏中的批量操作按钮状态
+    const batchDeleteImagesBtn = document.getElementById('batch-delete-images-btn');
+    const batchShareImagesBtn = document.getElementById('batch-share-images-btn');
+    const batchDeleteFilesBtn = document.getElementById('batch-delete-files-btn');
+    const batchShareFilesBtn = document.getElementById('batch-share-files-btn');
+    
+    // 启用或禁用按钮
+    const hasSelection = selectedFiles.size > 0;
+    
+    if (batchDeleteImagesBtn) {
+        batchDeleteImagesBtn.disabled = !hasSelection;
+        batchDeleteImagesBtn.innerHTML = `<i class="fas fa-trash mr-1"></i>删除选中${hasSelection ? ` (${selectedFiles.size})` : ''}`;
+    }
+    
+    if (batchShareImagesBtn) {
+        batchShareImagesBtn.disabled = !hasSelection;
+        batchShareImagesBtn.innerHTML = `<i class="fas fa-share-alt mr-1"></i>分享选中${hasSelection ? ` (${selectedFiles.size})` : ''}`;
+    }
+    
+    if (batchDeleteFilesBtn) {
+        batchDeleteFilesBtn.disabled = !hasSelection;
+        batchDeleteFilesBtn.innerHTML = `<i class="fas fa-trash mr-1"></i>删除选中${hasSelection ? ` (${selectedFiles.size})` : ''}`;
+    }
+    
+    if (batchShareFilesBtn) {
+        batchShareFilesBtn.disabled = !hasSelection;
+        batchShareFilesBtn.innerHTML = `<i class="fas fa-share-alt mr-1"></i>分享选中${hasSelection ? ` (${selectedFiles.size})` : ''}`;
+    }
+    
+    // 更新选择计数
+    updateSelectionCount();
+}
+
+// 批量删除选中的文件
+async function deleteBatchFiles() {
+    if (selectedFiles.size === 0) {
+        showToast('请先选择要删除的文件', 'error');
+        return;
+    }
+    
+    const fileCount = selectedFiles.size;
+    const confirmMessage = `确定要删除选中的 ${fileCount} 个文件吗？删除后可在回收站恢复。`;
+    
+    if (!confirm(confirmMessage)) {
+        return;
+    }
+    
+    // 查找相应的删除按钮
+    const batchDeleteImagesBtn = document.getElementById('batch-delete-images-btn');
+    const batchDeleteFilesBtn = document.getElementById('batch-delete-files-btn');
+    const deleteButton = batchDeleteImagesBtn || batchDeleteFilesBtn;
+    let originalText = '';
+    
+    try {
+        // 显示加载状态
+        if (deleteButton) {
+            originalText = deleteButton.innerHTML;
+            deleteButton.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>删除中...';
+            deleteButton.disabled = true;
         }
-    } else if (shareButton) {
-        shareButton.remove();
+        
+        // 批量删除API调用
+        const deletePromises = Array.from(selectedFiles).map(async (fileId) => {
+            return apiRequest('/api/content/delete', {
+                method: 'POST',
+                body: JSON.stringify({ id: fileId })
+            });
+        });
+        
+        await Promise.all(deletePromises);
+        
+        showToast(`成功删除 ${fileCount} 个文件`, 'success');
+        
+        // 清空选择并刷新界面
+        selectedFiles.clear();
+        document.querySelectorAll('.file-selection-checkbox').forEach(cb => cb.checked = false);
+        updateFileSelectionUI();
+        
+        // 刷新当前看板内容
+        if (currentKanban) {
+            await loadKanbanContent(currentKanban);
+            await updateKanbanStats();
+        }
+        
+    } catch (error) {
+        console.error('批量删除失败:', error);
+        showToast('删除失败，请稍后重试', 'error');
+        
+        // 恢复按钮状态
+        if (deleteButton && originalText) {
+            deleteButton.innerHTML = originalText;
+            deleteButton.disabled = selectedFiles.size === 0;
+        }
     }
 }
 
@@ -2054,6 +2607,10 @@ async function toggleTodoComplete(contentId, isCompleted) {
         
         if (response.success) {
             showToast(isCompleted ? '任务已标记为完成' : '任务已标记为未完成', 'success');
+            
+            // 刷新面板中的待办事项显示
+            loadRecentTodos();
+            
             // 重新加载当前看板内容
             if (currentKanban) {
                 await loadKanbanContent(currentKanban);
@@ -2715,6 +3272,9 @@ document.addEventListener('DOMContentLoaded', async function() {
         
         // 加载自定义看板数量
         loadCustomKanbanCount();
+        
+        // 加载最近的待办事项到面板
+        loadRecentTodos();
     }
 });
 </script>

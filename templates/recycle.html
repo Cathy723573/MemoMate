@@ -11,21 +11,30 @@
                 回收站
             </h2>
             <div class="space-x-2">
-                <button onclick="restoreAll()" class="px-4 py-2 text-white bg-green-600 hover:bg-green-700 rounded-lg">
+                <button id="restore-selected-btn" onclick="restoreSelected()" 
+                        class="px-4 py-2 text-white bg-gray-400 cursor-not-allowed rounded-lg transition-colors"
+                        disabled title="请先选择要还原的内容">
                     <i class="fas fa-undo mr-2"></i>一键还原
                 </button>
-                <button onclick="clearRecycleBin()" class="px-4 py-2 text-white bg-red-500 hover:bg-red-600 rounded-lg">
+                <button id="clear-selected-btn" onclick="clearSelected()" 
+                        class="px-4 py-2 text-white bg-gray-400 cursor-not-allowed rounded-lg transition-colors"
+                        disabled title="请先选择要清空的内容">
                     <i class="fas fa-trash mr-2"></i>一键清空
                 </button>
             </div>
         </div>
-        <div class="mb-3">
-            <button onclick="restoreSelected()" class="px-3 py-2 text-sm bg-green-600 text-white rounded-lg mr-2">
-                <i class="fas fa-undo mr-1"></i>还原选中
+        <div class="mb-3 flex items-center space-x-2">
+            <button id="free-select-btn" onclick="toggleFreeSelection()" 
+                    class="px-3 py-2 text-sm bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors">
+                <i class="fas fa-mouse-pointer mr-1"></i>自由选择
             </button>
-            <button onclick="deleteSelected()" class="px-3 py-2 text-sm bg-red-500 text-white rounded-lg">
-                <i class="fas fa-trash mr-1"></i>彻底删除选中
+            <button id="batch-select-btn" onclick="toggleBatchSelection()" 
+                    class="px-3 py-2 text-sm bg-purple-500 text-white rounded-lg hover:bg-purple-600 transition-colors">
+                <i class="fas fa-check-double mr-1"></i>批量选择
             </button>
+            <span id="selection-info" class="text-sm text-gray-500 ml-4" style="display: none;">
+                已选择 <span id="selected-count">0</span> 项
+            </span>
         </div>
         <div id="recycle-list" class="space-y-3">
             <div class="text-text-secondary">加载中...</div>
@@ -34,6 +43,10 @@
 </div>
 
 <script>
+// 选择模式状态
+let selectionMode = false;
+let selectedItems = new Set();
+
 async function loadRecycleBin(){
     try {
         const resp = await fetch('/api/recycle_bin');
@@ -49,82 +62,247 @@ async function loadRecycleBin(){
             const snap = item.snapshot || {};
             const div = document.createElement('div');
             div.className = 'p-4 rounded-xl border border-border-light bg-gradient-card flex justify-between items-center';
-            const title = snap.title || '(无标题)';
+            const title = snap.title || snap.content || '(无标题)';
             const category = snap.category || '未知';
             const deletedAt = item.deleted_at || '';
+            
             div.innerHTML = `
-                <label class="flex items-center space-x-3">
-                    <input type="checkbox" class="item-checkbox" value="${item.content_id}">
+                <div class="flex items-center space-x-3 flex-1">
+                    <input type="checkbox" class="item-checkbox" value="${item.content_id}" 
+                           style="display: none;" onchange="updateSelectionState()">
                     <div>
                         <div class="font-medium text-text-primary">${title}</div>
                         <div class="text-sm text-text-secondary mt-1">看板：${category} · 删除时间：${deletedAt}</div>
                     </div>
-                </label>
+                </div>
                 <div class="space-x-2">
-                    <button class="px-3 py-1 text-sm bg-green-600 text-white rounded" onclick="restoreSingle(${item.content_id})">还原</button>
-                    <button class="px-3 py-1 text-sm bg-red-500 text-white rounded" onclick="deleteSingle(${item.content_id})">彻底删除</button>
+                    <button class="px-3 py-1 text-sm bg-green-600 text-white rounded hover:bg-green-700 transition-colors" 
+                            onclick="restoreSingle(${item.content_id})">还原</button>
+                    <button class="px-3 py-1 text-sm bg-red-500 text-white rounded hover:bg-red-600 transition-colors" 
+                            onclick="deleteSingle(${item.content_id})">彻底删除</button>
                 </div>
             `;
             list.appendChild(div);
         });
+        
+        // 重置选择状态
+        resetSelection();
     } catch(e){
         document.getElementById('recycle-list').innerHTML = '<div class="text-red-600">加载失败</div>';
     }
 }
 
-async function clearRecycleBin(){
-    if(!confirm('确定要清空回收站吗？此操作不可恢复。')) return;
+// 切换到自由选择模式
+function toggleFreeSelection() {
+    selectionMode = true;
+    showCheckboxes();
+    updateButtonStates();
+    
+    // 更新按钮状态
+    document.getElementById('free-select-btn').classList.remove('bg-blue-500', 'hover:bg-blue-600');
+    document.getElementById('free-select-btn').classList.add('bg-blue-600');
+    document.getElementById('batch-select-btn').classList.remove('bg-purple-600');
+    document.getElementById('batch-select-btn').classList.add('bg-purple-500', 'hover:bg-purple-600');
+}
+
+// 切换到批量选择模式（全选）
+function toggleBatchSelection() {
+    selectionMode = true;
+    showCheckboxes();
+    selectAllItems();
+    updateButtonStates();
+    
+    // 更新按钮状态
+    document.getElementById('batch-select-btn').classList.remove('bg-purple-500', 'hover:bg-purple-600');
+    document.getElementById('batch-select-btn').classList.add('bg-purple-600');
+    document.getElementById('free-select-btn').classList.remove('bg-blue-600');
+    document.getElementById('free-select-btn').classList.add('bg-blue-500', 'hover:bg-blue-600');
+}
+
+// 显示复选框
+function showCheckboxes() {
+    const checkboxes = document.querySelectorAll('.item-checkbox');
+    checkboxes.forEach(checkbox => {
+        checkbox.style.display = 'block';
+    });
+    document.getElementById('selection-info').style.display = 'inline';
+}
+
+// 隐藏复选框
+function hideCheckboxes() {
+    const checkboxes = document.querySelectorAll('.item-checkbox');
+    checkboxes.forEach(checkbox => {
+        checkbox.style.display = 'none';
+        checkbox.checked = false;
+    });
+    document.getElementById('selection-info').style.display = 'none';
+}
+
+// 全选
+function selectAllItems() {
+    const checkboxes = document.querySelectorAll('.item-checkbox');
+    checkboxes.forEach(checkbox => {
+        checkbox.checked = true;
+    });
+    updateSelectionState();
+}
+
+// 重置选择状态
+function resetSelection() {
+    selectionMode = false;
+    selectedItems.clear();
+    hideCheckboxes();
+    updateButtonStates();
+    
+    // 重置选择按钮状态
+    document.getElementById('free-select-btn').classList.remove('bg-blue-600');
+    document.getElementById('free-select-btn').classList.add('bg-blue-500', 'hover:bg-blue-600');
+    document.getElementById('batch-select-btn').classList.remove('bg-purple-600');
+    document.getElementById('batch-select-btn').classList.add('bg-purple-500', 'hover:bg-purple-600');
+}
+
+// 更新选择状态
+function updateSelectionState() {
+    selectedItems.clear();
+    const checkboxes = document.querySelectorAll('.item-checkbox:checked');
+    checkboxes.forEach(checkbox => {
+        selectedItems.add(parseInt(checkbox.value));
+    });
+    
+    // 更新选择计数
+    document.getElementById('selected-count').textContent = selectedItems.size;
+    
+    // 更新按钮状态
+    updateButtonStates();
+}
+
+// 更新按钮状态
+function updateButtonStates() {
+    const restoreBtn = document.getElementById('restore-selected-btn');
+    const clearBtn = document.getElementById('clear-selected-btn');
+    
+    if (selectedItems.size > 0) {
+        // 有选中项时，激活按钮
+        restoreBtn.disabled = false;
+        restoreBtn.className = 'px-4 py-2 text-white bg-green-600 hover:bg-green-700 rounded-lg transition-colors';
+        restoreBtn.title = `还原选中的 ${selectedItems.size} 项内容`;
+        
+        clearBtn.disabled = false;
+        clearBtn.className = 'px-4 py-2 text-white bg-red-500 hover:bg-red-600 rounded-lg transition-colors';
+        clearBtn.title = `彻底删除选中的 ${selectedItems.size} 项内容`;
+    } else {
+        // 无选中项时，禁用按钮
+        restoreBtn.disabled = true;
+        restoreBtn.className = 'px-4 py-2 text-white bg-gray-400 cursor-not-allowed rounded-lg transition-colors';
+        restoreBtn.title = '请先选择要还原的内容';
+        
+        clearBtn.disabled = true;
+        clearBtn.className = 'px-4 py-2 text-white bg-gray-400 cursor-not-allowed rounded-lg transition-colors';
+        clearBtn.title = '请先选择要清空的内容';
+    }
+}
+
+// 一键还原选中的内容
+async function restoreSelected() {
+    if (selectedItems.size === 0) {
+        alert('请先选择要还原的内容');
+        return;
+    }
+    
+    const ids = Array.from(selectedItems);
+    if (!confirm(`确定要还原选中的 ${ids.length} 项内容吗？`)) return;
+    
     try {
-        const resp = await fetch('/api/recycle_bin/clear', { method: 'POST' });
+        const resp = await fetch('/api/recycle_bin/restore', { 
+            method: 'POST', 
+            headers: { 'Content-Type': 'application/json' }, 
+            body: JSON.stringify({ content_ids: ids }) 
+        });
         const data = await resp.json();
-        if (data && data.success){
+        if (data && data.success) {
             loadRecycleBin();
+            alert(`成功还原 ${ids.length} 项内容！`);
         }
-    } catch(e){}
+    } catch(e) {
+        alert('还原失败，请稍后重试');
+    }
 }
 
-async function restoreAll(){
-    if(!confirm('确定要一键还原回收站全部内容吗？')) return;
-    const resp = await fetch('/api/recycle_bin/restore_all', { method: 'POST' });
-    const data = await resp.json();
-    if (data && data.success) loadRecycleBin();
+// 一键清空选中的内容
+async function clearSelected() {
+    if (selectedItems.size === 0) {
+        alert('请先选择要清空的内容');
+        return;
+    }
+    
+    const ids = Array.from(selectedItems);
+    if (!confirm(`确定要彻底删除选中的 ${ids.length} 项内容吗？此操作不可恢复。`)) return;
+    
+    try {
+        const resp = await fetch('/api/recycle_bin/delete', { 
+            method: 'POST', 
+            headers: { 'Content-Type': 'application/json' }, 
+            body: JSON.stringify({ content_ids: ids }) 
+        });
+        const data = await resp.json();
+        if (data && data.success) {
+            loadRecycleBin();
+            alert(`成功删除 ${ids.length} 项内容！`);
+        }
+    } catch(e) {
+        alert('删除失败，请稍后重试');
+    }
 }
 
-function getSelectedContentIds(){
-    return Array.from(document.querySelectorAll('.item-checkbox:checked')).map(i => parseInt(i.value)).filter(Boolean);
-}
+// 单个项目操作函数
 
-async function restoreSelected(){
-    const ids = getSelectedContentIds();
-    if (ids.length === 0) { alert('请先选择内容'); return; }
-    const resp = await fetch('/api/recycle_bin/restore', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content_ids: ids }) });
-    const data = await resp.json();
-    if (data && data.success) loadRecycleBin();
-}
-
-async function deleteSelected(){
-    const ids = getSelectedContentIds();
-    if (ids.length === 0) { alert('请先选择内容'); return; }
-    if(!confirm('确定要彻底删除选中的内容吗？此操作不可恢复。')) return;
-    const resp = await fetch('/api/recycle_bin/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content_ids: ids }) });
-    const data = await resp.json();
-    if (data && data.success) loadRecycleBin();
-}
-
+// 单个还原操作
 async function restoreSingle(id){
-    const resp = await fetch('/api/recycle_bin/restore', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content_ids: [id] }) });
-    const data = await resp.json();
-    if (data && data.success) loadRecycleBin();
+    if (!confirm('确定要还原这项内容吗？')) return;
+    
+    try {
+        const resp = await fetch('/api/recycle_bin/restore', { 
+            method: 'POST', 
+            headers: { 'Content-Type': 'application/json' }, 
+            body: JSON.stringify({ content_ids: [id] }) 
+        });
+        const data = await resp.json();
+        if (data && data.success) {
+            loadRecycleBin();
+            alert('还原成功！');
+        }
+    } catch(e) {
+        alert('还原失败，请稍后重试');
+    }
 }
 
+// 单个彻底删除操作
 async function deleteSingle(id){
     if(!confirm('确定要彻底删除该内容吗？此操作不可恢复。')) return;
-    const resp = await fetch('/api/recycle_bin/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content_ids: [id] }) });
-    const data = await resp.json();
-    if (data && data.success) loadRecycleBin();
+    
+    try {
+        const resp = await fetch('/api/recycle_bin/delete', { 
+            method: 'POST', 
+            headers: { 'Content-Type': 'application/json' }, 
+            body: JSON.stringify({ content_ids: [id] }) 
+        });
+        const data = await resp.json();
+        if (data && data.success) {
+            loadRecycleBin();
+            alert('删除成功！');
+        }
+    } catch(e) {
+        alert('删除失败，请稍后重试');
+    }
 }
 
-document.addEventListener('DOMContentLoaded', loadRecycleBin);
+// 页面加载时初始化
+document.addEventListener('DOMContentLoaded', function() {
+    loadRecycleBin();
+    
+    // 初始化按钮状态
+    updateButtonStates();
+});
 </script>
 {% endblock %}
 

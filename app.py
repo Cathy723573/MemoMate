@@ -812,9 +812,6 @@ def chat():
     
     response_parts = [f"✅ 已将内容保存到【{category_name}】"]
     
-    if classification.get('title'):
-        response_parts.append(f"📝 标题：{classification['title']}")
-    
     if classification.get('tags'):
         response_parts.append(f"🏷️ 标签：{', '.join(classification['tags'])}")
     
@@ -893,18 +890,31 @@ def get_content_by_category(category):
         cursor = conn.cursor()
         
         sub_category = request.args.get('sub_category', None)
-        if sub_category is None or sub_category == '':
-            cursor.execute('''
-                SELECT * FROM content 
-                WHERE user_id = ? AND category = ? AND (sub_category IS NULL OR sub_category = '') AND (is_deleted IS NULL OR is_deleted = 0)
-                ORDER BY created_at DESC
-            ''', (session['user_id'], category))
+        limit = request.args.get('limit', None)
+        
+        # 构建基本查询
+        base_query = '''
+            SELECT * FROM content 
+            WHERE user_id = ? AND category = ? AND (is_deleted IS NULL OR is_deleted = 0)
+        '''
+        params = [session['user_id'], category]
+        
+        # 添加子分类条件
+        if sub_category and sub_category != '':
+            base_query += ' AND sub_category = ?'
+            params.append(sub_category)
         else:
-            cursor.execute('''
-                SELECT * FROM content 
-                WHERE user_id = ? AND category = ? AND sub_category = ? AND (is_deleted IS NULL OR is_deleted = 0)
-                ORDER BY created_at DESC
-            ''', (session['user_id'], category, sub_category))
+            base_query += ' AND (sub_category IS NULL OR sub_category = "")'
+        
+        # 添加排序
+        base_query += ' ORDER BY created_at DESC'
+        
+        # 添加限制条数
+        if limit and limit.isdigit():
+            base_query += ' LIMIT ?'
+            params.append(int(limit))
+        
+        cursor.execute(base_query, params)
         
         content = cursor.fetchall()
         conn.close()
