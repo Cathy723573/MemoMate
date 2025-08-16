@@ -911,8 +911,6 @@ def get_content_by_category(category):
         
         print(f"为用户 {session['user_id']} 加载类别 '{category}' 的内容，共 {len(content)} 条记录")
         
-
-        
     except sqlite3.Error as e:
         print(f"数据库查询错误: {e}")
         return jsonify({'error': '数据库查询失败'}), 500
