@@ -2811,17 +2811,9 @@ async function generateDayView() {
     // 时间段事件区域 - 支持滚动，默认显示8点到20点
     html += '<div class="timed-events-section" id="timed-events-container">';
     
-    // 一次性获取当天所有时间事件，避免24次API调用
-    const timedEvents = allEvents.filter(event => !event.isAllDay);
-    
     for (let i = 0; i < 24; i++) {
         const hour = i.toString().padStart(2, '0');
-        const hourEvents = timedEvents.filter(event => {
-            if (event.startTime !== null && event.endTime !== null) {
-                return i >= event.startTime && i < event.endTime;
-            }
-            return false;
-        });
+        const hourEvents = await getEventsForHour(currentCalendarDate, i);
         
         html += `
             <div class="time-slot" data-hour="${i}" ${i === 8 ? 'id="hour-8-marker"' : ''}>
@@ -3014,35 +3006,19 @@ async function generateMonthView() {
     const today = new Date();
     let currentDate = new Date(startDate);
     
-    // 计算月视图需要的日期范围（42天的日历网格）
-    const monthStartDate = `${startDate.getFullYear()}-${String(startDate.getMonth() + 1).padStart(2, '0')}-${String(startDate.getDate()).padStart(2, '0')}`;
-    const endDate = new Date(startDate);
-    endDate.setDate(endDate.getDate() + 41); // 42天的月视图网格
-    const monthEndDateStr = `${endDate.getFullYear()}-${String(endDate.getMonth() + 1).padStart(2, '0')}-${String(endDate.getDate()).padStart(2, '0')}`;
-    
-    console.log('批量获取月视图事件数据...', monthStartDate, '到', monthEndDateStr);
-    const eventsData = await getEventsForDateRange(monthStartDate, monthEndDateStr);
-    console.log('月视图原始事件数据:', eventsData);
-    
-    // 创建日期数组
+    // 批量获取所有日期的事件数据
+    const datePromises = [];
     const dates = [];
-    currentDate = new Date(startDate);
+    
     for (let i = 0; i < 42; i++) {
-        dates.push(new Date(currentDate));
+        const dateForQuery = new Date(currentDate);
+        dates.push(dateForQuery);
+        datePromises.push(getEventsForDate(dateForQuery));
         currentDate.setDate(currentDate.getDate() + 1);
     }
     
-    // 将事件数据按日期分配
-    const allEvents = dates.map(date => {
-        const dateStr = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-        const dateEvents = eventsData[dateStr] || [];
-        if (dateEvents.length > 0) {
-            console.log(`找到 ${dateStr} 的事件:`, dateEvents);
-        }
-        return dateEvents;
-    });
-    
-    console.log('月视图处理后的事件数组:', allEvents);
+    console.log('批量获取事件数据...');
+    const allEvents = await Promise.all(datePromises);
     
     // 重置currentDate用于渲染
     currentDate = new Date(startDate);
@@ -3065,8 +3041,8 @@ async function generateMonthView() {
                              title="${event.fullContent}">
                             <span class="event-icon">${event.isAllDay ? '📅' : '⏰'}</span>
                             <span class="event-text">${event.title.length > 12 ? event.title.substring(0, 12) + '...' : event.title}</span>
-                        </div>
-                    `).join('')}
+                    </div>
+                `).join('')}
                 </div>
                 ${events.length > 2 ? `<div class="more-events-corner" onclick="showMoreEvents('${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, '0')}-${String(currentDate.getDate()).padStart(2, '0')}', event)">+${events.length - 2}</div>` : ''}
             </div>
@@ -3085,117 +3061,231 @@ function isDateToday(date) {
     return date.toDateString() === today.toDateString();
 }
 
-// 日历数据缓存
-let calendarCache = {
-    data: {},
-    lastFetch: null,
-    currentRange: null
-};
-
-// 优化的批量获取事件数据
-async function getEventsForDateRange(startDate, endDate) {
-    const cacheKey = `${startDate}_${endDate}`;
-    const now = Date.now();
-    
-    // 检查缓存（缓存5分钟）
-    if (calendarCache.data[cacheKey] && 
-        calendarCache.lastFetch && 
-        (now - calendarCache.lastFetch) < 300000) {
-        console.log('使用缓存的日历数据');
-        return calendarCache.data[cacheKey];
-    }
-    
+async function getEventsForDate(date) {
     try {
-        console.log(`批量获取日历事件: ${startDate} 到 ${endDate}`);
-        const response = await fetch(`/api/calendar/events?start_date=${startDate}&end_date=${endDate}`);
+        // 修复时区问题：使用本地日期而不是UTC日期
+        const year = date.getFullYear();
+        const month = String(date.getMonth() + 1).padStart(2, '0');
+        const day = String(date.getDate()).padStart(2, '0');
+        const dateStr = `${year}-${month}-${day}`;
+        console.log('获取日期事件:', dateStr, '原始日期:', date);
         
-        if (!response.ok) {
-            console.error('Calendar API错误:', response.status, response.statusText);
-            return {};
+        // 获取日历分类的待办事项（同步的）
+        const calendarResponse = await fetch(`/api/content/calendar`);
+        if (!calendarResponse.ok) {
+            console.error('Calendar API错误:', calendarResponse.status, calendarResponse.statusText);
         }
+        const calendarResult = await calendarResponse.json();
         
-        const result = await response.json();
-        if (!result.success) {
-            console.error('Calendar API返回错误:', result);
-            return {};
+        // 获取待办事项分类的数据
+        const todoResponse = await fetch(`/api/content/todo`);
+        if (!todoResponse.ok) {
+            console.error('Todo API错误:', todoResponse.status, todoResponse.statusText);
         }
+        const todoResult = await todoResponse.json();
         
-        // 处理事件数据
-        const processedData = {};
+        console.log('API响应 - Calendar:', calendarResult);
+        console.log('API响应 - Todo:', todoResult);
         
-        for (const [dateStr, events] of Object.entries(result.events_by_date)) {
-            processedData[dateStr] = events.map(item => {
-                const timeInfo = parseTimeFromContent(item.content);
-                return {
-                    id: item.id,
-                    title: item.title,
-                    fullContent: item.content,
-                    content: item.content,
-                    startTime: timeInfo.startTime,
-                    endTime: timeInfo.endTime,
-                    isAllDay: timeInfo.isAllDay,
-                    category: item.category,
-                    priority: item.priority || 1,
-                    isCompleted: item.is_completed || false,
-                    type: getEventType(item.priority),
-                    due_time: item.due_time,
-                    due_date: item.due_date
-                };
+        const events = [];
+        
+        // 处理日历分类的事项 - 适配API格式
+        const calendarData = calendarResult.success ? calendarResult.data : (Array.isArray(calendarResult) ? calendarResult : []);
+        if (calendarData && calendarData.length > 0) {
+            console.log(`处理 ${calendarData.length} 个日历事项`);
+            calendarData.forEach(item => {
+                // 优先使用due_date（用户指定的时间），然后才使用created_at
+                let itemDate = null;
+                
+                // 首先尝试使用due_date
+                if (item.due_date) {
+                    // 如果due_date包含时间信息，只取日期部分
+                    if (item.due_date.includes('T')) {
+                        itemDate = item.due_date.split('T')[0];
+                    } else if (item.due_date.includes(' ')) {
+                        itemDate = item.due_date.split(' ')[0];
+                    } else {
+                        itemDate = item.due_date;
+                    }
+                    
+                    // 验证due_date的有效性
+                    const dueDate = new Date(itemDate);
+                    if (isNaN(dueDate.getTime()) || dueDate.getFullYear() < 1990) {
+                        console.warn('due_date无效:', item.due_date);
+                        itemDate = null;
+                    }
+                }
+                
+                // 如果due_date无效或不存在，使用created_at作为后备
+                if (!itemDate && item.created_at) {
+                    const date = new Date(item.created_at);
+                    if (!isNaN(date.getTime()) && date.getFullYear() > 1990) {
+                        // 修复时区问题：使用本地日期
+                        const year = date.getFullYear();
+                        const month = String(date.getMonth() + 1).padStart(2, '0');
+                        const day = String(date.getDate()).padStart(2, '0');
+                        itemDate = `${year}-${month}-${day}`;
+                    } else {
+                        const now = new Date();
+                        const year = now.getFullYear();
+                        const month = String(now.getMonth() + 1).padStart(2, '0');
+                        const day = String(now.getDate()).padStart(2, '0');
+                        itemDate = `${year}-${month}-${day}`;
+                        console.warn('日历事项的创建时间无效:', item.created_at, '使用当前日期');
+                    }
+                } else if (!itemDate) {
+                    const now = new Date();
+                    const year = now.getFullYear();
+                    const month = String(now.getMonth() + 1).padStart(2, '0');
+                    const day = String(now.getDate()).padStart(2, '0');
+                    itemDate = `${year}-${month}-${day}`;
+                }
+                let dueDate = null;
+                
+                // 处理多种due_date格式
+                if (item.due_date) {
+                    if (item.due_date.includes('T')) {
+                        dueDate = item.due_date.split('T')[0];
+                    } else if (item.due_date.includes(' ')) {
+                        dueDate = item.due_date.split(' ')[0];
+                    } else {
+                        dueDate = item.due_date;
+                    }
+                }
+                
+                console.log(`事项 ${item.id}: 创建日期=${itemDate}, 截止日期=${dueDate}, 目标日期=${dateStr}`);
+                
+                // 检查日期匹配（更宽松的匹配）
+                if (itemDate === dateStr || dueDate === dateStr) {
+                    const timeInfo = parseTimeFromContent(item.content);
+                    console.log(`匹配的事项: ${item.content}, 时间信息:`, timeInfo);
+                    
+                    events.push({
+                        id: item.id,
+                        title: item.content.length > 50 ? item.content.substring(0, 50) + '...' : item.content,
+                        type: getEventType(item.priority),
+                        date: dueDate || itemDate,
+                        startTime: timeInfo.startTime,
+                        endTime: timeInfo.endTime,
+                        isAllDay: timeInfo.isAllDay,
+                        priority: item.priority || 'medium',
+                        isCompleted: item.is_completed || false,
+                        fullContent: item.content
+                    });
+                }
             });
         }
         
-        // 更新缓存
-        calendarCache.data[cacheKey] = processedData;
-        calendarCache.lastFetch = now;
-        calendarCache.currentRange = { startDate, endDate };
+        // 处理待办事项分类的数据（这些也应该在日历中显示）- 适配API格式  
+        const todoData = todoResult.success ? todoResult.data : (Array.isArray(todoResult) ? todoResult : []);
+        if (todoData && todoData.length > 0) {
+            console.log(`处理 ${todoData.length} 个待办事项`);
+            todoData.forEach(item => {
+                // 优先使用due_date（用户指定的时间），然后才使用created_at
+                let itemDate = null;
+                
+                // 首先尝试使用due_date
+                if (item.due_date) {
+                    // 如果due_date包含时间信息，只取日期部分
+                    if (item.due_date.includes('T')) {
+                        itemDate = item.due_date.split('T')[0];
+                    } else if (item.due_date.includes(' ')) {
+                        itemDate = item.due_date.split(' ')[0];
+                    } else {
+                        itemDate = item.due_date;
+                    }
+                    
+                    // 验证due_date的有效性
+                    const dueDate = new Date(itemDate);
+                    if (isNaN(dueDate.getTime()) || dueDate.getFullYear() < 1990) {
+                        console.warn('due_date无效:', item.due_date);
+                        itemDate = null;
+                    }
+                }
+                
+                // 如果due_date无效或不存在，使用created_at作为后备
+                if (!itemDate && item.created_at) {
+                    const date = new Date(item.created_at);
+                    if (!isNaN(date.getTime()) && date.getFullYear() > 1990) {
+                        // 修复时区问题：使用本地日期
+                        const year = date.getFullYear();
+                        const month = String(date.getMonth() + 1).padStart(2, '0');
+                        const day = String(date.getDate()).padStart(2, '0');
+                        itemDate = `${year}-${month}-${day}`;
+                    } else {
+                        const now = new Date();
+                        const year = now.getFullYear();
+                        const month = String(now.getMonth() + 1).padStart(2, '0');
+                        const day = String(now.getDate()).padStart(2, '0');
+                        itemDate = `${year}-${month}-${day}`;
+                        console.warn('待办事项的创建时间无效:', item.created_at, '使用当前日期');
+                    }
+                } else if (!itemDate) {
+                    const now = new Date();
+                    const year = now.getFullYear();
+                    const month = String(now.getMonth() + 1).padStart(2, '0');
+                    const day = String(now.getDate()).padStart(2, '0');
+                    itemDate = `${year}-${month}-${day}`;
+                }
+                let dueDate = null;
+                
+                // 处理多种due_date格式
+                if (item.due_date) {
+                    if (item.due_date.includes('T')) {
+                        dueDate = item.due_date.split('T')[0];
+                    } else if (item.due_date.includes(' ')) {
+                        dueDate = item.due_date.split(' ')[0];
+                    } else {
+                        dueDate = item.due_date;
+                    }
+                }
+                
+                console.log(`待办事项 ${item.id}: 创建日期=${itemDate}, 截止日期=${dueDate}, 目标日期=${dateStr}`);
+                
+                // 检查日期匹配（更宽松的匹配）
+                if (itemDate === dateStr || dueDate === dateStr) {
+                    const timeInfo = parseTimeFromContent(item.content);
+                    console.log(`匹配的待办事项: ${item.content}, 时间信息:`, timeInfo);
+                    
+                    events.push({
+                        id: item.id,
+                        title: item.content.length > 50 ? item.content.substring(0, 50) + '...' : item.content,
+                        type: 'todo', // 待办事项统一使用todo类型
+                        date: dueDate || itemDate,
+                        startTime: timeInfo.startTime,
+                        endTime: timeInfo.endTime,
+                        isAllDay: timeInfo.isAllDay,
+                        priority: item.priority || 'medium',
+                        isCompleted: item.is_completed || false,
+                        fullContent: item.content
+                    });
+                }
+            });
+        }
         
-        console.log(`批量获取完成，总计 ${result.total_events} 个事件`);
-        return processedData;
+        // 去重处理：防止同一事项在日历中显示多次
+        // 基于内容、日期和时间进行去重
+        const uniqueEvents = [];
+        const seen = new Set();
         
+        events.forEach(event => {
+            // 创建唯一标识：内容 + 日期 + 开始时间
+            const key = `${event.fullContent.trim()}_${event.date}_${event.startTime || 'allday'}_${event.endTime || 'allday'}`;
+            
+            if (!seen.has(key)) {
+                seen.add(key);
+                uniqueEvents.push(event);
+            } else {
+                console.log('去重：重复事项', event.title);
+            }
+        });
+        
+        console.log(`${dateStr} 找到 ${events.length} 个事件，去重后 ${uniqueEvents.length} 个:`, uniqueEvents);
+        return uniqueEvents;
     } catch (error) {
-        console.error('批量获取事件数据失败:', error);
-        return {};
+        console.error('获取日历事件失败:', error);
+        return [];
     }
-}
-
-// 获取指定日期的事件数据（优化版）
-async function getEventsForDate(date) {
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    const day = String(date.getDate()).padStart(2, '0');
-    const dateStr = `${year}-${month}-${day}`;
-    
-    // 确定需要获取的日期范围
-    let startDate, endDate;
-    
-    if (currentCalendarView === 'month') {
-        // 月视图：获取整个月的数据
-        const firstDay = new Date(year, date.getMonth(), 1);
-        const lastDay = new Date(year, date.getMonth() + 1, 0);
-        startDate = `${firstDay.getFullYear()}-${String(firstDay.getMonth() + 1).padStart(2, '0')}-01`;
-        endDate = `${lastDay.getFullYear()}-${String(lastDay.getMonth() + 1).padStart(2, '0')}-${String(lastDay.getDate()).padStart(2, '0')}`;
-    } else if (currentCalendarView === 'week') {
-        // 周视图：获取本周的数据
-        const weekStart = new Date(date);
-        const dayOfWeek = date.getDay();
-        const mondayOffset = dayOfWeek === 0 ? -6 : -(dayOfWeek - 1);
-        weekStart.setDate(date.getDate() + mondayOffset);
-        
-        const weekEnd = new Date(weekStart);
-        weekEnd.setDate(weekStart.getDate() + 6);
-        
-        startDate = `${weekStart.getFullYear()}-${String(weekStart.getMonth() + 1).padStart(2, '0')}-${String(weekStart.getDate()).padStart(2, '0')}`;
-        endDate = `${weekEnd.getFullYear()}-${String(weekEnd.getMonth() + 1).padStart(2, '0')}-${String(weekEnd.getDate()).padStart(2, '0')}`;
-    } else {
-        // 日视图：只获取当天的数据
-        startDate = endDate = dateStr;
-    }
-    
-    // 批量获取数据
-    const eventsData = await getEventsForDateRange(startDate, endDate);
-    
-    // 返回指定日期的事件
-    return eventsData[dateStr] || [];
 }
 
 // 解析内容中的时间信息
@@ -3342,24 +3432,13 @@ function selectDate(dateStr) {
     switchCalendarView('day');
 }
 
-// 清理日历缓存
-function clearCalendarCache() {
-    calendarCache.data = {};
-    calendarCache.lastFetch = null;
-    calendarCache.currentRange = null;
-    console.log('已清理日历缓存');
-}
-
 // 刷新日历显示（供外部调用）
 function refreshCalendar() {
-    // 清理缓存以确保获取最新数据
-    clearCalendarCache();
     updateCalendarDisplay();
 }
 
 // 为了兼容性，也提供一个全局函数
 window.refreshCalendar = refreshCalendar;
-window.clearCalendarCache = clearCalendarCache;
 
 // 为全局使用，暴露时间段事项弹窗函数
 window.showTimeSlotEvents = showTimeSlotEvents;

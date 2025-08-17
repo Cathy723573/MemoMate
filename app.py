@@ -245,22 +245,6 @@ def init_db():
         )
     ''')
     
-    # 添加数据库索引以提升日历视图查询性能
-    try:
-        # 为用户ID和分类组合创建索引
-        cursor.execute("CREATE INDEX IF NOT EXISTS idx_content_user_category ON content (user_id, category)")
-        # 为截止日期创建索引
-        cursor.execute("CREATE INDEX IF NOT EXISTS idx_content_due_date ON content (due_date)")
-        # 为创建时间创建索引
-        cursor.execute("CREATE INDEX IF NOT EXISTS idx_content_created_at ON content (created_at)")
-        # 为删除状态创建索引
-        cursor.execute("CREATE INDEX IF NOT EXISTS idx_content_is_deleted ON content (is_deleted)")
-        # 为用户ID、分类和日期的组合查询创建复合索引
-        cursor.execute("CREATE INDEX IF NOT EXISTS idx_content_calendar_query ON content (user_id, category, due_date)")
-        print("已添加数据库索引以提升查询性能")
-    except sqlite3.Error as e:
-        print(f"添加数据库索引失败: {e}")
-    
     conn.commit()
     conn.close()
 
@@ -1012,8 +996,14 @@ def chat():
     else:
         category_name = category_names.get(classification['category'], '默认看板')
     
-    # 简洁的回复格式
-    response_text = f"已将内容保存到【{category_name}】"
+    # 简洁的回复格式，使用无序列表
+    response_parts = [f"• 已将内容保存到【{category_name}】"]
+    
+    # 只添加标签信息（如果有的话）
+    if classification.get('tags'):
+        response_parts.append(f"• 标签选择：{', '.join(classification['tags'])}")
+    
+    response_text = '\n'.join(response_parts)
     
     # 保存对话历史
     current_time = datetime.fromtimestamp(time.time()).strftime('%Y-%m-%d %H:%M:%S')
@@ -1372,108 +1362,6 @@ def debug_classify():
         'classification_result': classification,
         'database_time_string': get_current_time_str()
     })
-
-@app.route('/api/calendar/events', methods=['GET'])
-def get_calendar_events():
-    """优化的日历事件API - 批量获取指定日期范围的事件"""
-    if 'user_id' not in session:
-        return jsonify({'error': '未登录'}), 401
-    
-    # 获取参数
-    start_date = request.args.get('start_date')  # YYYY-MM-DD
-    end_date = request.args.get('end_date')      # YYYY-MM-DD
-    
-    if not start_date or not end_date:
-        return jsonify({'error': '缺少日期参数'}), 400
-    
-    try:
-        conn = sqlite3.connect('memomate.db')
-        cursor = conn.cursor()
-        
-        # 优化的查询：一次性获取指定日期范围内的所有相关事件
-        # 包括日历分类和待办事项分类的数据
-        query = '''
-            SELECT id, title, content, category, due_date, due_time, priority, 
-                   is_completed, created_at, updated_at, sub_category, tags
-            FROM content 
-            WHERE user_id = ? 
-            AND category IN ('calendar', 'todo')
-            AND (is_deleted IS NULL OR is_deleted = 0)
-            AND (
-                (due_date IS NOT NULL AND due_date BETWEEN ? AND ?) OR
-                (due_date IS NULL AND DATE(created_at) BETWEEN ? AND ?)
-            )
-            ORDER BY 
-                CASE WHEN due_date IS NOT NULL THEN due_date ELSE DATE(created_at) END,
-                CASE WHEN due_time IS NOT NULL THEN due_time ELSE '00:00' END
-        '''
-        
-        print(f"执行查询，用户ID: {session['user_id']}, 日期范围: {start_date} 到 {end_date}")
-        
-        cursor.execute(query, (
-            session['user_id'], 
-            start_date, end_date,
-            start_date, end_date
-        ))
-        
-        events = cursor.fetchall()
-        conn.close()
-        
-        # 按日期组织数据
-        events_by_date = {}
-        
-        print(f"开始处理 {len(events)} 个事件数据")
-        
-        for event in events:
-            try:
-                # 解析标签
-                tags = []
-                if event[11]:  # tags字段
-                    try:
-                        tags = json.loads(event[11])
-                    except json.JSONDecodeError:
-                        tags = []
-                
-                # 确定事件日期
-                event_date = event[4] if event[4] else event[8][:10]  # due_date或created_at的日期部分
-                
-                if event_date not in events_by_date:
-                    events_by_date[event_date] = []
-                
-                event_data = {
-                    'id': event[0],
-                    'title': event[1] or (event[2][:20] if event[2] else '无标题'),
-                    'content': event[2] or '',
-                    'category': event[3],
-                    'due_date': event[4],
-                    'due_time': event[5],
-                    'priority': event[6] if event[6] is not None else 1,
-                    'is_completed': bool(event[7]) if event[7] is not None else False,
-                    'created_at': event[8],
-                    'updated_at': event[9],
-                    'sub_category': event[10] or '',
-                    'tags': tags
-                }
-                
-                events_by_date[event_date].append(event_data)
-                print(f"事件 {event[0]} 分配到日期 {event_date}: {event_data['title']}")
-                
-            except (IndexError, TypeError) as e:
-                print(f"处理事件数据时出错: {e}, event: {event}")
-                continue
-        
-        print(f"按日期组织的事件数据: {events_by_date}")
-        
-        return jsonify({
-            'success': True,
-            'events_by_date': events_by_date,
-            'total_events': len(events),
-            'date_range': f"{start_date} 到 {end_date}"
-        })
-        
-    except Exception as e:
-        print(f"获取日历事件错误: {e}")
-        return jsonify({'error': '获取事件失败'}), 500
 
 @app.route('/api/debug/todo-calendar-sync', methods=['GET'])
 def debug_todo_calendar_sync():

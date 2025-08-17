@@ -433,11 +433,8 @@ async function sendMessage() {
         // 如果分类为待办事项或日历，刷新日历显示
         if (response.classification && 
             (response.classification.category === 'todo' || response.classification.category === 'calendar')) {
-            // 清理日历缓存并刷新日历，确保显示最新数据
+            // 延迟一秒后刷新日历，确保数据已保存
             setTimeout(() => {
-                if (typeof window.clearCalendarCache === 'function') {
-                    window.clearCalendarCache();
-                }
                 if (typeof window.refreshCalendar === 'function') {
                     console.log('刷新日历显示...');
                     window.refreshCalendar();
@@ -882,14 +879,14 @@ async function confirmUpload() {
             }
             
             // AI回复：分类结果
-            let aiResponse = `已将 ${fileCount} 个${fileType}分类保存`;
+            let aiResponse = `✅ 已将 ${fileCount} 个${fileType}分类保存\n`;
             if (result.files && result.files.length > 0) {
                 const categories = [...new Set(result.files.map(f => f.category))];
                 if (categories.length === 1) {
                     const categoryName = categories[0] === 'images' ? '相册' : '文件收集';
-                    aiResponse += `，已自动归类到【${categoryName}】看板`;
+                    aiResponse += `📁 已自动归类到【${categoryName}】看板`;
                 } else {
-                    aiResponse += `，已分别归类到相应看板`;
+                    aiResponse += `📁 已分别归类到相应看板`;
                 }
             }
             
@@ -910,9 +907,6 @@ async function confirmUpload() {
             // 如果上传的文件中包含待办事项或日历内容，刷新日历
             if (result.files && result.files.some(f => f.category === 'todo' || f.category === 'calendar')) {
                 setTimeout(() => {
-                    if (typeof window.clearCalendarCache === 'function') {
-                        window.clearCalendarCache();
-                    }
                     if (typeof window.refreshCalendar === 'function') {
                         console.log('文件上传后刷新日历...');
                         window.refreshCalendar();
@@ -1279,7 +1273,7 @@ async function showAIResponseTags(category, contentId, aiResponse) {
                 
                 <div class="flex flex-wrap gap-1.5" id="tags-display-${messageId}">
                     ${defaultTags.map((tag, index) => `
-                        <button onclick="selectTag('${messageId}', '${tag}', '${contentId}', '${category}')" 
+                        <button onclick="selectTag('${messageId}', '${tag}', '${contentId}')" 
                                 class="tag-button ${index === 0 ? 'selected' : ''} px-2.5 py-1 rounded-full text-xs border transition-colors ${index === 0 ? 'bg-blue-500 text-white border-blue-500' : 'bg-white text-gray-600 border-gray-300 hover:border-blue-400'}"
                                 data-tag="${tag}">
                 ${tag}
@@ -1335,7 +1329,7 @@ async function showAIResponseTags(category, contentId, aiResponse) {
 }
 
 // 选择标签
-async function selectTag(messageId, tag, contentId, category = null) {
+async function selectTag(messageId, tag, contentId) {
     // 更新UI显示
     const tagsDisplay = document.getElementById(`tags-display-${messageId}`);
     const tagButtons = tagsDisplay.querySelectorAll('.tag-button');
@@ -1350,46 +1344,14 @@ async function selectTag(messageId, tag, contentId, category = null) {
         }
     });
     
-    // 保存选中的标签，传递分类信息
-    await saveSelectedTag(contentId, tag, category);
+    // 保存选中的标签
+    await saveSelectedTag(contentId, tag);
 }
 
 // 保存选中的标签
 async function saveSelectedTag(contentId, tag, category = null) {
     try {
-        // 1. 将标签作为子分类保存到 sub_category 字段
-        const subcategoryResponse = await fetch('/api/content/set_subcategory', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-                id: contentId,
-                sub_category: tag
-            }),
-        });
-        
-        if (!subcategoryResponse.ok) {
-            console.error('设置子分类失败');
-            return;
-        }
-        
-        // 2. 如果指定了分类，确保该标签作为子分类存在
-        if (category && tag !== '默认') {
-            await fetch('/api/subcategories', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({
-                    category: category,
-                    name: tag
-                }),
-            });
-        }
-        
-        // 3. 同时更新标签字段（保持兼容性）
-        await fetch('/api/content/update-tags', {
+        const response = await fetch('/api/content/update-tags', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -1401,8 +1363,9 @@ async function saveSelectedTag(contentId, tag, category = null) {
             }),
         });
         
-        console.log(`内容 ${contentId} 已分配到 ${category} 看板的 ${tag} 标签下`);
-        
+        if (!response.ok) {
+            console.error('保存标签失败');
+        }
     } catch (error) {
         console.error('保存标签失败:', error);
     }
@@ -1452,7 +1415,7 @@ async function saveNewCategory(messageId, category, contentId) {
             // 添加新标签到显示区域
             const tagsDisplay = document.getElementById(`tags-display-${messageId}`);
             const newTagButton = document.createElement('button');
-            newTagButton.onclick = () => selectTag(messageId, newCategoryName, contentId, category);
+            newTagButton.onclick = () => selectTag(messageId, newCategoryName, contentId);
             newTagButton.className = 'tag-button bg-white text-gray-600 border-gray-300 hover:border-blue-400 px-2.5 py-1 rounded-full text-xs border transition-colors';
             newTagButton.dataset.tag = newCategoryName;
             newTagButton.textContent = newCategoryName;
@@ -1460,7 +1423,7 @@ async function saveNewCategory(messageId, category, contentId) {
             tagsDisplay.appendChild(newTagButton);
             
             // 自动选择新添加的标签
-            await selectTag(messageId, newCategoryName, contentId, category);
+            await selectTag(messageId, newCategoryName, contentId);
             
             // 隐藏输入框
             cancelNewCategory(messageId);
