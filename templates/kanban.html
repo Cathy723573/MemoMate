@@ -2151,13 +2151,9 @@ async function loadKanbanContent(type) {
                     typeIcon = '<i class="fas fa-sticky-note text-yellow-500 mr-2"></i>';
                     break;
                 case 'links':
-                    typeIcon = '<i class="fas fa-link text-green-500 mr-2"></i>';
-                    if (item.content.includes('http')) {
-                        const urlMatch = item.content.match(/(https?:\/\/[^\s]+)/);
-                        if (urlMatch) {
-                            typeSpecific = `<div class="mb-2"><a href="${urlMatch[0]}" target="_blank" class="text-blue-500 hover:text-blue-700 text-sm"><i class="fas fa-external-link-alt mr-1"></i>访问链接</a></div>`;
-                        }
-                    }
+                    typeIcon = '<i class="fas fa-link text-green-500"></i>';
+                    // 链接类型不需要额外的访问按钮，直接点击内容即可访问
+                    typeSpecific = '';
                     break;
                 case 'images':
                     typeIcon = '<i class="fas fa-images text-pink-500 mr-2"></i>';
@@ -2200,7 +2196,13 @@ async function loadKanbanContent(type) {
             // 文件相关的特殊处理
             let fileActions = '';
             let selectionCheckbox = '';
-            if ((type === 'files' || type === 'images') && item.file_path) {
+            if (type === 'links') {
+                // 链接类型提供简单的checkbox选择功能
+                selectionCheckbox = `
+                    <input type="checkbox" class="file-selection-checkbox rounded border-gray-300 text-blue-600 focus:ring-blue-500" 
+                           data-file-id="${item.id}" onchange="updateFileSelectionUI()" onclick="event.stopPropagation()" />
+                `;
+            } else if ((type === 'files' || type === 'images') && item.file_path) {
                 fileActions = `
                     <div class="flex items-center space-x-2 mb-2">
                         <a href="/download/${item.id}" class="text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded hover:bg-blue-200 transition-colors">
@@ -2218,30 +2220,68 @@ async function loadKanbanContent(type) {
                 `;
             }
 
-            itemDiv.innerHTML = `
-                <div class="flex justify-between items-start mb-3">
-                    <div class="flex items-center space-x-2 flex-1">
-                        <div class="flex items-center">${typeIcon}</div>
-                        ${selectionCheckbox}
+            // 针对链接类型进行简化布局优化
+            if (contentType === 'links') {
+                const urlMatch = item.content.match(/(https?:\/\/[^\s]+)/);
+                const hasUrl = urlMatch && urlMatch[0];
+                
+                itemDiv.className = 'bg-gradient-card rounded-xl p-3 border border-border-light hover:shadow-card transition-all';
+                
+                itemDiv.innerHTML = `
+                    <!-- 一行式链接布局：checkbox + 链接内容 + 操作按钮 -->
+                    <div class="${hasUrl ? 'cursor-pointer hover:bg-gray-50 rounded-lg transition-colors' : ''}" 
+                         ${hasUrl ? `onclick="window.open('${urlMatch[0]}', '_blank')"` : ''}>
+                        <div class="flex items-center justify-between gap-3">
+                            <!-- 左侧：checkbox + 链接内容 -->
+                            <div class="flex items-center gap-3 flex-1 min-w-0">
+                                ${selectionCheckbox}
+                                <div class="flex-1 min-w-0">
+                                    <p class="text-text-primary font-medium text-sm leading-relaxed break-words truncate">${item.content}</p>
+                                </div>
+                                <div class="flex-shrink-0">
+                                    ${typeIcon}
+                                </div>
+                            </div>
+                            
+                            <!-- 右侧：操作按钮 -->
+                            <div class="flex space-x-2 flex-shrink-0">
+                                <button onclick="event.stopPropagation(); editItem(${item.id})" class="text-text-secondary hover:text-primary transition-colors p-1 rounded">
+                                    <i class="fas fa-edit text-sm"></i>
+                                </button>
+                                <button onclick="event.stopPropagation(); deleteItem(${item.id})" class="text-text-secondary hover:text-red-500 transition-colors p-1 rounded">
+                                    <i class="fas fa-trash text-sm"></i>
+                                </button>
+                            </div>
+                        </div>
                     </div>
-                    <div class="flex space-x-2">
-                        <button onclick="editItem(${item.id})" class="text-text-secondary hover:text-primary transition-colors">
-                            <i class="fas fa-edit"></i>
-                        </button>
-                        <button onclick="deleteItem(${item.id})" class="text-text-secondary hover:text-red-500 transition-colors">
-                            <i class="fas fa-trash"></i>
-                        </button>
+                `;
+            } else {
+                // 其他类型保持原有布局
+                itemDiv.innerHTML = `
+                    <div class="flex justify-between items-start mb-3">
+                        <div class="flex items-center space-x-2 flex-1">
+                            <div class="flex items-center">${typeIcon}</div>
+                            ${selectionCheckbox}
+                        </div>
+                        <div class="flex space-x-2">
+                            <button onclick="editItem(${item.id})" class="text-text-secondary hover:text-primary transition-colors">
+                                <i class="fas fa-edit"></i>
+                            </button>
+                            <button onclick="deleteItem(${item.id})" class="text-text-secondary hover:text-red-500 transition-colors">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                        </div>
                     </div>
-                </div>
-                <p class="text-text-secondary text-sm mb-3">${item.content}</p>
-                ${item.priority > 1 ? `<div class="mb-2"><span class="bg-${item.priority === 3 ? 'red' : 'orange'}-100 text-${item.priority === 3 ? 'red' : 'orange'}-800 px-2 py-1 rounded-full text-xs">${item.priority === 3 ? '高优先级' : '中优先级'}</span></div>` : ''}
-                ${fileActions}
-                ${typeSpecific}
-                <div class="flex justify-between items-center">
-                    <div class="flex space-x-2">${tags}</div>
-                    <span class="text-xs text-text-secondary">${formatDateTime(item.created_at)}</span>
-                </div>
-            `;
+                    <p class="text-text-secondary text-sm mb-3">${item.content}</p>
+                    ${item.priority > 1 ? `<div class="mb-2"><span class="bg-${item.priority === 3 ? 'red' : 'orange'}-100 text-${item.priority === 3 ? 'red' : 'orange'}-800 px-2 py-1 rounded-full text-xs">${item.priority === 3 ? '高优先级' : '中优先级'}</span></div>` : ''}
+                    ${fileActions}
+                    ${typeSpecific}
+                    <div class="flex justify-between items-center">
+                        <div class="flex space-x-2">${tags}</div>
+                        <span class="text-xs text-text-secondary">${formatDateTime(item.created_at)}</span>
+                    </div>
+                `;
+            }
             
                 content.appendChild(itemDiv);
             });
