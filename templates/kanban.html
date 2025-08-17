@@ -24,7 +24,7 @@
                     <option value="links">链接收集</option>
                     <option value="images">相册</option>
                     <option value="files">文件收集</option>
-                    <option value="calendar">日历（时间维度）</option>
+                    <option value="calendar">日历</option>
                     <option value="password">保密区</option>
                 </select>
                 <button onclick="applyFilter()" class="px-6 py-3 bg-gradient-primary text-white rounded-xl hover:shadow-hover transition-all">
@@ -47,20 +47,20 @@
                             <i class="fas fa-calendar-alt text-white text-xl"></i>
                         </div>
                         <div>
-                            <h3 class="text-lg font-bold text-text-primary">日历（时间维度）</h3>
+                            <h3 class="text-lg font-bold text-text-primary">日历</h3>
                             <span id="calendar-count" class="text-sm text-text-secondary">0 项待办</span>
                         </div>
                     </div>
                     
                     <!-- 视图切换按钮 -->
                     <div class="flex items-center space-x-1 bg-gray-100 rounded-lg p-1">
-                        <button onclick="switchCalendarView('day')" class="calendar-view-btn active" data-view="day">
+                        <button onclick="switchCalendarView('day')" class="calendar-view-btn" data-view="day">
                             日
                         </button>
                         <button onclick="switchCalendarView('week')" class="calendar-view-btn" data-view="week">
                             周
                         </button>
-                        <button onclick="switchCalendarView('month')" class="calendar-view-btn" data-view="month">
+                        <button onclick="switchCalendarView('month')" class="calendar-view-btn active" data-view="month">
                             月
                         </button>
                     </div>
@@ -73,7 +73,12 @@
                     </button>
                     
                     <div class="flex items-center space-x-4">
-                        <h4 id="calendar-title" class="font-semibold text-text-primary">2025年7月</h4>
+                        <div class="text-center">
+                            <h4 id="calendar-title" class="font-semibold text-text-primary">{{ current_time.year }}年{{ current_time.month_cn }}</h4>
+                            <div class="text-xs text-text-secondary">
+                                <span id="calendar-current-time">{{ current_time.formatted_time }}</span>
+                            </div>
+                        </div>
                         <button onclick="goToToday()" class="text-sm text-primary hover:text-primary-dark transition-colors">
                             今天
                         </button>
@@ -85,19 +90,30 @@
                 </div>
                 
                 <!-- 日历内容区域 -->
-                <div id="calendar-content" class="h-96 overflow-y-auto">
+                <div id="calendar-content" class="h-96">
                     <!-- 日历内容将在这里动态生成 -->
                 </div>
                 
                 <!-- 快速添加事件 -->
                 <div class="mt-4 pt-4 border-t border-gray-200">
-                    <div class="flex space-x-2">
+                    <div class="flex space-x-2 mb-2">
                         <input type="text" 
                                id="quick-event-input" 
                                placeholder="快速添加事件..."
                                class="flex-1 px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary">
                         <button onclick="addQuickEvent()" class="px-4 py-2 bg-primary text-white rounded-lg text-sm hover:bg-primary-dark transition-colors">
                             <i class="fas fa-plus"></i>
+                        </button>
+                    </div>
+                    <div class="flex space-x-1 text-xs">
+                        <button onclick="window.refreshCalendar()" class="px-2 py-1 bg-green-500 text-white rounded hover:bg-green-600 transition-colors">
+                            刷新
+                        </button>
+                        <button onclick="window.debugCalendarEvents()" class="px-2 py-1 bg-blue-500 text-white rounded hover:bg-blue-600 transition-colors">
+                            调试
+                        </button>
+                        <button onclick="window.forceRefreshToday()" class="px-2 py-1 bg-purple-500 text-white rounded hover:bg-purple-600 transition-colors">
+                            今天
                         </button>
                     </div>
                 </div>
@@ -109,12 +125,12 @@
                     <div class="flex items-center space-x-3">
                         <div class="bg-gradient-to-r from-blue-500 to-cyan-500 p-3 rounded-xl">
                             <i class="fas fa-tasks text-white text-xl"></i>
-                        </div>
+                    </div>
                         <div>
                             <h3 class="text-lg font-bold text-text-primary">待办事项</h3>
                             <span id="todo-count" class="text-sm text-text-secondary">0 项</span>
-                        </div>
-                    </div>
+                </div>
+                </div>
                     <button onclick="openKanban('todo')" 
                             class="px-3 py-2 text-primary hover:bg-blue-50 rounded-lg transition-colors">
                         <span class="text-sm">管理任务</span>
@@ -521,13 +537,7 @@
     border-bottom: 1px solid #e2e8f0;
 }
 
-.calendar-day-cell {
-    border: 1px solid #e2e8f0;
-    min-height: 80px;
-    padding: 4px;
-    background: white;
-    position: relative;
-}
+/* 此样式已移动到下方的月视图优化样式中 */
 
 .calendar-day-cell.other-month {
     background: #f8fafc;
@@ -548,37 +558,624 @@
 .calendar-event {
     background: #3b82f6;
     color: white;
-    padding: 2px 6px;
-    border-radius: 4px;
-    font-size: 11px;
-    margin-bottom: 2px;
+    padding: 4px 8px;
+    border-radius: 6px;
+    font-size: 12px;
+    margin: 2px 0;
     cursor: pointer;
+    transition: all 0.2s ease;
+    display: block;
+    position: relative;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    border-left: 3px solid rgba(255,255,255,0.3);
+    line-height: 1.3;
+}
+
+.calendar-event.meeting {
+    background: #3b82f6;
+    border-left-color: #1e40af;
+}
+
+.calendar-event.task {
+    background: #10b981;
+    border-left-color: #047857;
+}
+
+.calendar-event.urgent {
+    background: #ef4444;
+    border-left-color: #dc2626;
+}
+
+.calendar-event.todo {
+    background: #8b5cf6;
+    border-left-color: #7c3aed;
+}
+
+/* 多个事件平行显示的容器 */
+.events-container {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-height: 24px;
+}
+
+.events-row {
+    display: flex;
+    gap: 4px;
+    align-items: flex-start;
+}
+
+.events-row .calendar-event {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+}
+
+/* 当有多个并行事件时的样式调整 */
+.events-container.multiple-events .calendar-event {
+    font-size: 11px;
+    padding: 3px 6px;
+}
+
+.event-time-info {
+    font-size: 10px;
+    opacity: 0.8;
+    margin-top: 1px;
+}
+
+/* 周视图事件样式 */
+.event-title-week {
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.2;
+}
+
+.event-time-week {
+    font-size: 9px;
+    opacity: 0.8;
+    margin-top: 1px;
+}
+
+.calendar-event.compact {
+    padding: 2px 4px;
+    margin: 1px 0;
+    font-size: 10px;
+    border-radius: 4px;
+}
+
+.event-title-compact {
+    font-size: 10px;
+    line-height: 1.1;
+    font-weight: 500;
+}
+
+/* 月视图事件样式 */
+.month-events-container {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    margin-top: 1px;
+    max-height: 36px;
+    overflow: visible;
+    position: relative;
+}
+
+.calendar-event.month-event {
+    display: flex;
+    align-items: center;
+    padding: 1px 3px;
+    border-radius: 2px;
+    font-size: 8px;
+    line-height: 1.1;
+    margin: 0;
+    gap: 1px;
+    max-height: 12px;
+    min-height: 12px;
+}
+
+.calendar-event.month-event .event-icon {
+    font-size: 6px;
+    flex-shrink: 0;
+}
+
+.calendar-event.month-event .event-text {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 500;
+}
+
+.more-events {
+    font-size: 7px;
+    color: #1f2937;
+    font-weight: 600;
+    padding: 1px 2px;
+    margin-top: 1px;
+    text-align: center;
+    background: #e5e7eb;
+    border-radius: 2px;
+    cursor: pointer;
+    max-height: 10px;
+    line-height: 1.0;
+    border: 1px solid #d1d5db;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+    white-space: nowrap;
+    overflow: visible;
+}
+
+.more-events:hover {
+    background: #d1d5db;
+    color: #111827;
+    transform: translateY(-1px);
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.15);
+}
+
+/* 右上角更多按钮样式 */
+.more-events-corner {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    font-size: 7px;
+    color: white;
+    font-weight: 700;
+    padding: 1px 3px;
+    text-align: center;
+    background: #10b981;
+    border-radius: 8px;
+    cursor: pointer;
+    min-width: 16px;
+    height: 12px;
+    line-height: 10px;
+    border: 1px solid #059669;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.more-events-corner:hover {
+    background: #059669;
+    transform: scale(1.05);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+
+/* 时间段事件样式 */
+.time-slot-events {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    width: 100%;
+    max-width: 100%;
+    overflow: hidden;
+    box-sizing: border-box;
+}
+
+.time-slot-event {
+    font-size: 10px;
+    padding: 2px 4px;
+    border-radius: 3px;
+    margin: 0;
+    border-left: 2px solid rgba(255,255,255,0.7);
+    min-height: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    max-width: 100%;
+    overflow: hidden;
+    box-sizing: border-box;
+    flex-shrink: 0;
+}
+
+.time-slot-more {
+    font-size: 8px;
+    color: #1f2937;
+    font-weight: 600;
+    padding: 1px 4px;
+    text-align: center;
+    background: #e5e7eb;
+    border-radius: 3px;
+    cursor: pointer;
+    border: 1px solid #d1d5db;
+    margin-top: 1px;
+    min-height: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    max-width: 100%;
+    overflow: hidden;
+    box-sizing: border-box;
+    flex-shrink: 0;
+}
+
+.time-slot-more:hover {
+    background: #d1d5db;
+    color: #111827;
+}
+
+/* 周视图时间段事件容器 */
+.week-events-container {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    width: 100%;
+    max-width: 100%;
+    overflow: hidden;
+    box-sizing: border-box;
+}
+
+.week-time-slot-more {
+    font-size: 7px;
+    color: white;
+    font-weight: 700;
+    padding: 1px 2px;
+    text-align: center;
+    background: #10b981;
+    border-radius: 3px;
+    cursor: pointer;
+    border: 1px solid #059669;
+    min-height: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: 1px;
+    width: 100%;
+    max-width: 100%;
+    overflow: hidden;
+    box-sizing: border-box;
+    flex-shrink: 0;
+}
+
+.week-time-slot-more:hover {
+    background: #059669;
+    transform: scale(1.05);
+}
+
+.time-slot {
+    border-bottom: 1px solid #f1f5f9;
+    padding: 12px;
+    font-size: 13px;
+    color: #64748b;
+    min-height: 60px;
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    width: 100%;
+    overflow: hidden;
+    box-sizing: border-box;
+}
+
+/* 移除当前时间高亮效果 - 根据用户要求 */
+/*
+.time-slot.current-hour {
+    background: linear-gradient(135deg, #fef3c7 0%, #fbbf24 100%);
+    border-left: 4px solid #f59e0b;
+    border-color: #f59e0b;
+    box-shadow: 0 2px 8px rgba(245, 158, 11, 0.2);
+}
+
+.time-slot.current-hour .time-label {
+    background: #fbbf24;
+    color: #92400e;
+    font-weight: 700;
+    border-color: #f59e0b;
+}
+*/
+
+.day-view-container {
+    background: white;
+    border-radius: 12px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+}
+
+/* 全天事件区域 - 参考上传图片优化 */
+.all-day-events-section {
+    border-bottom: 2px solid #e2e8f0;
+    background: #f8fafc;
+    padding: 12px;
+    min-height: 60px;
+    flex-shrink: 0;
+}
+
+.all-day-header {
+    font-size: 13px;
+    font-weight: 600;
+    color: #475569;
+    margin-bottom: 8px;
+    width: 80px;
+    float: left;
+    padding-top: 4px;
+}
+
+.all-day-events {
+    margin-left: 80px;
+    min-height: 32px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: flex-start;
+}
+
+.all-day-event {
+    display: inline-flex;
+    align-items: center;
+    margin: 0;
+    padding: 8px 12px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    border-left: 4px solid rgba(255,255,255,0.4);
+    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    max-width: 200px;
+    position: relative;
+}
+
+.all-day-event:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+}
+
+.all-day-event.completed {
+    opacity: 0.6;
+    text-decoration: line-through;
+}
+
+.all-day-event .event-title {
+    flex: 1;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
-.calendar-event.meeting {
+.all-day-event .event-icon {
+    margin-right: 6px;
+    font-size: 12px;
+}
+
+/* 定时事件区域 - 修复双滚动条问题 */
+.timed-events-section {
+    flex: 1;
+    overflow: visible;
+    background: white;
+}
+
+.time-slot {
+    border-bottom: 1px solid #e2e8f0;
+    display: flex;
+    min-height: 45px;
+    transition: background-color 0.2s ease;
+}
+
+.time-slot:last-child {
+    border-bottom: none;
+}
+
+.time-slot:hover {
+    background-color: #f8fafc;
+}
+
+.time-label {
+    width: 80px;
+    padding: 8px 12px;
+    font-size: 13px;
+    font-weight: 500;
+    color: #374151;
+    text-align: center;
+    border-right: 1px solid #e2e8f0;
+    background: #f8fafc;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 45px;
+}
+
+.events-container {
+    flex: 1;
+    padding: 8px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-height: 45px;
+    align-items: flex-start;
+}
+
+.empty-hour {
+    height: 29px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #9ca3af;
+    font-size: 11px;
+}
+
+.timed-event {
+    padding: 6px 10px;
+    border-radius: 6px;
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    border-left: 3px solid transparent;
+    backdrop-filter: blur(10px);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+.timed-event:hover {
+    transform: translateX(3px) translateY(-1px);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+    border-left-width: 4px;
+}
+
+.timed-event.completed {
+    opacity: 0.6;
+    text-decoration: line-through;
+}
+
+.event-content {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.event-title {
+    font-weight: 500;
+    flex: 1;
+    min-width: 0;
+}
+
+.event-time {
+    font-size: 11px;
+    color: rgba(255,255,255,0.8);
+    background: rgba(0,0,0,0.1);
+    padding: 2px 6px;
+    border-radius: 4px;
+    white-space: nowrap;
+}
+
+/* 不同类型事件的颜色 */
+.all-day-event.urgent, .timed-event.urgent {
+    background: #ef4444;
+    color: white;
+    border-left-color: #dc2626;
+}
+
+.all-day-event.meeting, .timed-event.meeting {
+    background: #3b82f6;
+    color: white;
+    border-left-color: #2563eb;
+}
+
+.all-day-event.task, .timed-event.task {
+    background: #10b981;
+    color: white;
+    border-left-color: #059669;
+}
+
+.all-day-event.todo, .timed-event.todo, .calendar-event.todo {
     background: #8b5cf6;
+    color: white;
+    border-left-color: #7c3aed;
+}
+
+.calendar-event.urgent {
+    background: #ef4444;
+    color: white;
+    border-left-color: #dc2626;
+}
+
+.calendar-event.meeting {
+    background: #3b82f6;
+    color: white;
+    border-left-color: #2563eb;
 }
 
 .calendar-event.task {
     background: #10b981;
+    color: white;
+    border-left-color: #059669;
 }
 
-.time-slot {
-    border-bottom: 1px solid #f1f5f9;
-    padding: 8px 12px;
-    font-size: 13px;
-    color: #64748b;
-    min-height: 40px;
+/* 月视图中的事件样式优化 */
+.calendar-day-cell {
+    padding: 6px 4px;
+    min-height: 56px;
+    height: 56px;
+    border: 1px solid #f1f5f9;
+    cursor: pointer;
+    transition: background-color 0.2s ease;
+    overflow: hidden;
+    background: white;
     position: relative;
 }
 
-.time-slot.current-hour {
-    background: #fef3c7;
-    border-color: #f59e0b;
+.calendar-day-cell:hover {
+    background-color: #f8fafc;
 }
+
+.calendar-day-cell.today {
+    background-color: #dbeafe;
+    border-color: #3b82f6;
+}
+
+.calendar-day-cell.other-month {
+    background-color: #f9fafb;
+    color: #9ca3af;
+}
+
+.calendar-day-number {
+    font-weight: 600;
+    margin-bottom: 2px;
+    text-align: center;
+    font-size: 13px;
+}
+
+.calendar-day-header {
+    padding: 8px 4px;
+    text-align: center;
+    background: #f8fafc;
+    font-size: 12px;
+    font-weight: 600;
+    color: #374151;
+    border-bottom: 1px solid #e5e7eb;
+    height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.calendar-event {
+    font-size: 11px;
+    padding: 2px 6px;
+    margin: 1px 0;
+    border-radius: 4px;
+    cursor: pointer;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    transition: all 0.2s ease;
+    line-height: 1.3;
+}
+
+.calendar-event:hover {
+    transform: scale(1.02);
+    z-index: 10;
+    position: relative;
+}
+
+.calendar-event.completed {
+    opacity: 0.6;
+    text-decoration: line-through;
+}
+
+/* 移除周视图当前时间高亮效果 - 根据用户要求 */
+/*
+.week-time-col.current-hour {
+    background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%);
+    color: #92400e;
+    font-weight: 700;
+    border-right-color: #f59e0b;
+    box-shadow: 0 2px 8px rgba(245, 158, 11, 0.2);
+}
+
+.week-day-cell.current-hour {
+    background: linear-gradient(135deg, #fef3c7 0%, #fbbf24 100%);
+    border-color: #f59e0b;
+    box-shadow: inset 0 2px 4px rgba(245, 158, 11, 0.1);
+}
+*/
 
 .event-block {
     background: #3b82f6;
@@ -590,31 +1187,201 @@
     cursor: pointer;
 }
 
+.week-view-container {
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    background: white;
+    height: 100%;
+    overflow-y: auto;
+    overflow-x: hidden;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+}
+
 .week-header {
     display: grid;
-    grid-template-columns: 60px repeat(7, 1fr);
-    gap: 1px;
-    background: #e2e8f0;
-    border-radius: 8px 8px 0 0;
+    grid-template-columns: 80px repeat(7, 1fr);
+    background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%);
+    border-bottom: 2px solid #e2e8f0;
+    flex-shrink: 0;
+}
+
+/* 周视图全天事件区域 */
+.week-all-day-section {
+    display: grid;
+    grid-template-columns: 80px repeat(7, 1fr);
+    border-bottom: 1px solid #e2e8f0;
+    background: #f8fafc;
+    min-height: 50px;
+    flex-shrink: 0;
+}
+
+.week-all-day-cell {
+    padding: 6px 4px;
+    min-height: 50px;
+    background: #f8fafc;
+    border-right: 1px solid #e2e8f0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
     overflow: hidden;
+    width: 100%;
+}
+
+.week-all-day-cell:last-child {
+    border-right: none;
+}
+
+/* 周视图全天事件样式 */
+.calendar-event.week-all-day {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 6px;
+    border-radius: 4px;
+    font-size: 10px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    border-left: 3px solid rgba(255,255,255,0.7);
+    margin-bottom: 2px;
+}
+
+.calendar-event.week-all-day:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+}
+
+.calendar-event.week-all-day .event-title {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.calendar-event.week-all-day .event-icon {
+    font-size: 8px;
+    flex-shrink: 0;
+}
+
+/* 周视图时间段事件样式 */
+.calendar-event.week-timed {
+    font-size: 9px;
+    padding: 2px 4px;
+    border-radius: 3px;
+    margin-bottom: 1px;
+    border-left: 2px solid rgba(255,255,255,0.7);
+    flex-shrink: 0;
+    overflow: hidden;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+    min-height: 16px;
 }
 
 .week-day-header {
-    padding: 12px 8px;
+    padding: 16px 8px;
     text-align: center;
-    background: #f8fafc;
-    font-size: 13px;
+    background: transparent;
+    font-size: 14px;
     font-weight: 600;
     color: #374151;
+    border-right: 1px solid #e2e8f0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+}
+
+.week-body {
+    flex: 1;
+    overflow: visible;
+}
+
+.week-row {
+    display: grid;
+    grid-template-columns: 80px repeat(7, 1fr);
+    border-bottom: 1px solid #e2e8f0;
+    min-height: 45px;
+}
+
+.week-row:last-child {
+    border-bottom: none;
 }
 
 .week-time-col {
     background: #f8fafc;
-    padding: 8px;
+    padding: 8px 6px;
     text-align: center;
-    font-size: 12px;
-    color: #64748b;
+    font-size: 13px;
+    color: #374151;
     border-right: 1px solid #e2e8f0;
+    font-weight: 500;
+    min-height: 45px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.week-day-cell {
+    padding: 4px 6px;
+    min-height: 45px;
+    background: white;
+    border-right: 1px solid #e2e8f0;
+    position: relative;
+    transition: background-color 0.2s ease;
+    width: 100%;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+
+.week-day-cell:hover {
+    background-color: #f8fafc;
+}
+
+.week-day-cell:last-child {
+    border-right: none;
+}
+
+/* 统一的日历视图滚动条样式 */
+.calendar-view-container::-webkit-scrollbar {
+    width: 8px;
+}
+
+.calendar-view-container::-webkit-scrollbar-track {
+    background: #f1f5f9;
+    border-radius: 4px;
+}
+
+.calendar-view-container::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 4px;
+    transition: background 0.3s ease;
+}
+
+.calendar-view-container::-webkit-scrollbar-thumb:hover {
+    background: #94a3b8;
+}
+
+/* 为Firefox添加滚动条样式支持 */
+.calendar-view-container {
+    scrollbar-width: thin;
+    scrollbar-color: #cbd5e1 #f1f5f9;
+}
+
+/* 确保滚动流畅性 - 统一日历视图滚动行为 */
+.calendar-view-container {
+    scroll-behavior: smooth;
+    -webkit-overflow-scrolling: touch; /* iOS Safari 滚动优化 */
+}
+
+/* 确保时间段总高度足够滚动 */
+.timed-events-section {
+    min-height: calc(24 * 45px); /* 24小时 × 45px = 1080px */
 }
 
 /* 相册宫格布局样式 */
@@ -860,7 +1627,7 @@
 
 <script>
 let currentKanban = '';
-let currentCalendarView = 'day';
+let currentCalendarView = 'month';
 let currentCalendarDate = new Date();
 let calendarEvents = [];
 
@@ -891,7 +1658,7 @@ async function openKanban(type) {
         'calendar': {
             icon: 'fas fa-calendar-alt',
             gradient: 'bg-gradient-to-r from-purple-500 to-indigo-500',
-            title: '日历（时间维度）',
+            title: '日历',
             description: '按时间维度查看待办事项的时间轴'
         },
         'todo': {
@@ -1015,12 +1782,14 @@ async function loadKanbanContent(type) {
         const response = await apiRequest(`/api/content/${type}${qs}`);
         console.log(`Received response for ${type}:`, response);
         
-        totalItems.textContent = response.length;
+        // 适配新的API返回格式
+        const data = response.success ? response.data : (Array.isArray(response) ? response : []);
+        totalItems.textContent = data.length;
         content.innerHTML = '';
         
         // 如果是待办事项，根据完成状态过滤
         if (type === 'todo' && currentTodoCompletionFilter !== 'all') {
-            const filteredResponse = response.filter(item => {
+            const filteredResponse = data.filter(item => {
                 if (currentTodoCompletionFilter === 'completed') {
                     return item.is_completed;
                 } else if (currentTodoCompletionFilter === 'incomplete') {
@@ -1045,9 +1814,9 @@ async function loadKanbanContent(type) {
             
             renderContent(filteredResponse, type);
         } else {
-            totalItems.textContent = response.length;
+            totalItems.textContent = data.length;
             
-            if (response.length === 0) {
+            if (data.length === 0) {
                 content.innerHTML = `
                     <div class="text-center py-12">
                         <i class="fas fa-inbox text-6xl text-text-secondary/30 mb-4"></i>
@@ -1058,7 +1827,7 @@ async function loadKanbanContent(type) {
                 return;
             }
             
-            renderContent(response, type);
+            renderContent(data, type);
         }
         
         function renderContent(items, contentType) {
@@ -1358,7 +2127,14 @@ async function loadKanbanContent(type) {
                         </div>
                     `;
                     const countdown = computeCountdown(item.due_date, item.due_time);
-                    const isOverdue = item.due_date && new Date(`${item.due_date} ${item.due_time || '23:59'}`.replace(/-/g, '/')) < new Date();
+                    // 安全检查截止日期
+            let isOverdue = false;
+            if (item.due_date) {
+                const dueDateTime = new Date(`${item.due_date} ${item.due_time || '23:59'}`.replace(/-/g, '/'));
+                if (!isNaN(dueDateTime.getTime()) && dueDateTime.getFullYear() > 1990) {
+                    isOverdue = dueDateTime < new Date();
+                }
+            }
                     typeSpecific = `
                         <div class="mb-2 flex items-center space-x-2 flex-wrap gap-1">
                             ${item.is_completed ? 
@@ -1502,9 +2278,14 @@ async function loadKanbanContent(type) {
                 <h3 class="text-lg font-semibold text-red-600 mb-2">加载失败</h3>
                 <p class="text-text-secondary">${errorMessage}</p>
                 ${debugInfo}
-                <button onclick="loadKanbanContent('${type}')" class="mt-4 px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary-dark transition-colors">
+                <div class="mt-4 space-x-3">
+                    <button onclick="loadKanbanContent('${type}')" class="px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary-dark transition-colors">
                     <i class="fas fa-redo mr-2"></i>重试
                 </button>
+                    <button onclick="window.debugTodoCalendarSync()" class="px-4 py-2 bg-purple-500 text-white rounded-lg hover:bg-purple-600 transition-colors">
+                        <i class="fas fa-bug mr-2"></i>调试
+                    </button>
+                </div>
             </div>
         `;
         
@@ -1742,6 +2523,9 @@ async function saveItemEdit() {
                 await loadKanbanContent(currentKanban);
                 await updateKanbanStats();
             }
+            
+            // 刷新所有相关视图（日历 + 待办事项）
+            await refreshAllViews();
         } else {
             showToast(response.error || '保存失败', 'error');
         }
@@ -1770,8 +2554,31 @@ async function deleteItem(id) {
 
 // 格式化日期时间 - 避免与日历的 formatDate 函数冲突
 function formatDateTime(dateString) {
-    if (!dateString) return '无日期';
+    if (!dateString || dateString === null || dateString === undefined || dateString === '') {
+        return '无日期';
+    }
+    
     const date = new Date(dateString);
+    
+    // 检查日期是否有效
+    if (isNaN(date.getTime())) {
+        console.warn('无效的日期字符串:', dateString);
+        return '无效日期';
+    }
+    
+    // 如果日期早于1990年，可能是数据问题，显示当前时间
+    if (date.getFullYear() < 1990) {
+        console.warn('日期过早，可能是数据问题:', dateString);
+        const now = new Date();
+        return now.toLocaleDateString('zh-CN', {
+            year: 'numeric',
+            month: 'short',
+            day: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit'
+        });
+    }
+    
     return date.toLocaleDateString('zh-CN', {
         year: 'numeric',
         month: 'short',
@@ -1864,19 +2671,32 @@ function goToToday() {
     updateCalendarDisplay();
 }
 
-function updateCalendarDisplay() {
+async function updateCalendarDisplay() {
     const title = document.getElementById('calendar-title');
     const content = document.getElementById('calendar-content');
     
     if (currentCalendarView === 'day') {
         title.textContent = formatCalendarDate(currentCalendarDate, 'day');
-        content.innerHTML = generateDayView();
     } else if (currentCalendarView === 'week') {
         title.textContent = formatCalendarDate(currentCalendarDate, 'week');
-        content.innerHTML = generateWeekView();
     } else if (currentCalendarView === 'month') {
         title.textContent = formatCalendarDate(currentCalendarDate, 'month');
-        content.innerHTML = generateMonthView();
+    }
+    
+    // 显示加载状态
+    content.innerHTML = '<div class="flex items-center justify-center h-32"><div class="text-gray-500">加载中...</div></div>';
+    
+    try {
+    if (currentCalendarView === 'day') {
+            content.innerHTML = await generateDayView();
+    } else if (currentCalendarView === 'week') {
+            content.innerHTML = await generateWeekView();
+    } else if (currentCalendarView === 'month') {
+            content.innerHTML = await generateMonthView();
+        }
+    } catch (error) {
+        console.error('日历显示错误:', error);
+        content.innerHTML = '<div class="flex items-center justify-center h-32"><div class="text-red-500">加载失败</div></div>';
     }
 }
 
@@ -1889,54 +2709,128 @@ function formatCalendarDate(date, view) {
         return `${year}年${month}月${day}日`;
     } else if (view === 'week') {
         const weekStart = new Date(date);
-        weekStart.setDate(date.getDate() - date.getDay());
+        // 修改为周一开始：计算本周一的日期
+        const dayOfWeek = date.getDay();
+        const mondayOffset = dayOfWeek === 0 ? -6 : -(dayOfWeek - 1);
+        weekStart.setDate(date.getDate() + mondayOffset);
         const weekEnd = new Date(weekStart);
         weekEnd.setDate(weekStart.getDate() + 6);
-        return `${year}年${month}月 第${Math.ceil(day/7)}周`;
+        
+        // 计算这是当月的第几周（基于周一开始）
+        const monthStart = new Date(year, month - 1, 1);
+        const firstMonday = new Date(monthStart);
+        const firstDayOfWeek = monthStart.getDay();
+        const firstMondayOffset = firstDayOfWeek === 0 ? -6 : -(firstDayOfWeek - 1);
+        firstMonday.setDate(monthStart.getDate() + firstMondayOffset);
+        
+        let weekNumber = Math.floor((weekStart - firstMonday) / (7 * 24 * 60 * 60 * 1000)) + 1;
+        if (weekNumber <= 0) weekNumber = 1;
+        
+        return `${year}年${month}月 第${weekNumber}周`;
     } else {
         return `${year}年${month}月`;
     }
 }
 
-function generateDayView() {
-    const hours = [];
+async function generateDayView() {
     const currentHour = new Date().getHours();
     const isToday = isDateToday(currentCalendarDate);
     
-    for (let i = 0; i < 24; i++) {
-        const hour = i.toString().padStart(2, '0');
-        const isCurrentHour = isToday && i === currentHour;
-        const events = getEventsForHour(currentCalendarDate, i);
+    // 获取当天的所有事件
+    const allEvents = await getEventsForDate(currentCalendarDate);
+    const allDayEvents = allEvents.filter(event => event.isAllDay);
+    
+    let html = '<div class="day-view-container calendar-view-container">';
+    
+    // 全天事件区域
+    if (allDayEvents.length > 0) {
+        html += '<div class="all-day-events-section">';
+        html += '<div class="all-day-header">全天</div>';
+        html += '<div class="all-day-events">';
         
-        hours.push(`
-            <div class="time-slot ${isCurrentHour ? 'current-hour' : ''}">
-                <div class="flex items-start">
-                    <span class="w-12 text-xs">${hour}:00</span>
-                    <div class="flex-1 ml-2">
-                        ${events.map(event => `
-                            <div class="event-block" onclick="editEvent('${event.id}')">
-                                ${event.title}
-                            </div>
-                        `).join('')}
-                    </div>
+        allDayEvents.forEach(event => {
+            html += `
+                <div class="all-day-event ${event.type} ${event.isCompleted ? 'completed' : ''}" 
+                     onclick="editEvent('${event.id}')" title="${event.fullContent}">
+                    <span class="event-icon">📅</span>
+                    <span class="event-title">${event.title}</span>
+                    ${event.isCompleted ? '<i class="fas fa-check" style="margin-left: 8px; font-size: 11px;"></i>' : ''}
                 </div>
-            </div>
-        `);
+            `;
+        });
+        
+        html += '</div></div>';
     }
     
-    return hours.join('');
+    // 时间段事件区域
+    html += '<div class="timed-events-section">';
+    
+    for (let i = 0; i < 24; i++) {
+        const hour = i.toString().padStart(2, '0');
+        const hourEvents = await getEventsForHour(currentCalendarDate, i);
+        
+        html += `
+            <div class="time-slot" data-hour="${i}">
+                <div class="time-label">
+                    ${hour}:00
+                            </div>
+                <div class="events-container">
+                        ${renderHourEvents(hourEvents, currentCalendarDate, i)}
+                    </div>
+                </div>
+        `;
+    }
+    
+    html += '</div></div>';
+    return html;
 }
 
-function generateWeekView() {
-    const weekStart = new Date(currentCalendarDate);
-    weekStart.setDate(currentCalendarDate.getDate() - currentCalendarDate.getDay());
+// 渲染某个小时的事件 - 优化多事件显示
+function renderHourEvents(events, date, hour) {
+    if (events.length === 0) {
+        return '<div class="empty-hour"></div>';
+    }
     
-    const days = ['日', '一', '二', '三', '四', '五', '六'];
+    // 最多显示2个事件，超过的显示"更多"
+    const maxDisplayEvents = 2;
+    const displayEvents = events.slice(0, maxDisplayEvents);
+    const hasMore = events.length > maxDisplayEvents;
+    
+    const dateStr = date ? `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}` : '';
+    
+    return `
+        <div class="events-container time-slot-events">
+            ${displayEvents.map(event => `
+                <div class="calendar-event time-slot-event ${event.type} ${event.isCompleted ? 'completed' : ''}" 
+                             onclick="editEvent('${event.id}')" title="${event.fullContent}">
+                            <div class="event-content">
+                        <span class="event-title">${event.title.length > 8 ? event.title.substring(0, 8) + '...' : event.title}</span>
+                            </div>
+                            ${event.isCompleted ? '<i class="fas fa-check" style="margin-left: 4px; font-size: 9px;"></i>' : ''}
+                        </div>
+                    `).join('')}
+            ${hasMore ? `
+                <div class="time-slot-more" onclick="showTimeSlotEvents('${dateStr}', ${hour}, event)">
+                    +${events.length - maxDisplayEvents} 更多
+                </div>
+            ` : ''}
+        </div>
+    `;
+}
+
+async function generateWeekView() {
+    const weekStart = new Date(currentCalendarDate);
+    // 修改为周一开始：获取本周一的日期
+    const dayOfWeek = currentCalendarDate.getDay();
+    const mondayOffset = dayOfWeek === 0 ? -6 : -(dayOfWeek - 1); // 周日时偏移-6，其他时候偏移-(当前星期-1)
+    weekStart.setDate(currentCalendarDate.getDate() + mondayOffset);
+    
+    const days = ['一', '二', '三', '四', '五', '六', '日'];
     const weekDays = [];
     
     // 生成周视图头部
     let header = '<div class="week-header">';
-    header += '<div class="week-time-col"></div>';
+    header += '<div class="week-time-col">时间</div>';
     
     for (let i = 0; i < 7; i++) {
         const date = new Date(weekStart);
@@ -1953,40 +2847,94 @@ function generateWeekView() {
     }
     header += '</div>';
     
-    // 生成时间槽
-    let timeSlots = '<div class="grid grid-cols-8 gap-px bg-gray-200">';
+    // 添加全天事件区域
+    let allDaySection = '<div class="week-all-day-section">';
+    allDaySection += '<div class="week-time-col">全天</div>';
     
-    for (let hour = 8; hour < 20; hour++) {
-        timeSlots += `<div class="week-time-col">${hour}:00</div>`;
+    for (let i = 0; i < 7; i++) {
+        const dayEvents = await getEventsForDate(weekDays[i]);
+        const allDayEvents = dayEvents.filter(event => event.isAllDay);
+        
+        allDaySection += `
+            <div class="week-day-cell week-all-day-cell">
+                ${allDayEvents.map(event => `
+                    <div class="calendar-event week-all-day ${event.type} ${event.isCompleted ? 'completed' : ''}" 
+                         onclick="editEvent('${event.id}')" title="${event.fullContent}">
+                        <span class="event-icon">📅</span>
+                        <span class="event-title">${event.title.length > 10 ? event.title.substring(0, 10) + '...' : event.title}</span>
+                        ${event.isCompleted ? '<i class="fas fa-check" style="margin-left: 4px; font-size: 9px;"></i>' : ''}
+                    </div>
+                `).join('')}
+            </div>
+        `;
+    }
+    allDaySection += '</div>';
+    
+    // 生成时间槽 - 显示完整的24小时
+    let timeSlots = '<div class="week-body">';
+    
+    for (let hour = 0; hour < 24; hour++) {
+        const hourStr = hour.toString().padStart(2, '0');
+        
+        timeSlots += '<div class="week-row">';
+        timeSlots += `<div class="week-time-col">${hourStr}:00</div>`;
         
         for (let dayIndex = 0; dayIndex < 7; dayIndex++) {
-            const events = getEventsForHour(weekDays[dayIndex], hour);
-            timeSlots += `
-                <div class="bg-white p-2 min-h-12">
-                    ${events.map(event => `
-                        <div class="calendar-event ${event.type}" onclick="editEvent('${event.id}')">
-                            ${event.title}
+            const events = await getEventsForHour(weekDays[dayIndex], hour);
+            
+            // 渲染周视图的事件，优化多事件显示
+            let eventsHtml = '';
+            if (events.length > 0) {
+                const maxDisplayEvents = 2;
+                const displayEvents = events.slice(0, maxDisplayEvents);
+                const hasMore = events.length > maxDisplayEvents;
+                
+                const dateStr = `${weekDays[dayIndex].getFullYear()}-${String(weekDays[dayIndex].getMonth() + 1).padStart(2, '0')}-${String(weekDays[dayIndex].getDate()).padStart(2, '0')}`;
+                
+                    eventsHtml = `
+                    <div class="week-events-container">
+                        ${displayEvents.map(event => `
+                            <div class="calendar-event week-timed ${event.type} ${event.isCompleted ? 'completed' : ''}" 
+                             onclick="editEvent('${event.id}')" title="${event.fullContent}">
+                                <div class="event-title-week">${event.title.length > 6 ? event.title.substring(0, 6) + '...' : event.title}</div>
                         </div>
-                    `).join('')}
+                        `).join('')}
+                        ${hasMore ? `
+                            <div class="week-time-slot-more" onclick="showTimeSlotEvents('${dateStr}', ${hour}, event)">
+                                +${events.length - maxDisplayEvents}
+                            </div>
+                        ` : ''}
+                    </div>
+                `;
+            }
+            
+            timeSlots += `
+                <div class="week-day-cell">
+                    ${eventsHtml}
                 </div>
             `;
         }
+        timeSlots += '</div>';
     }
     timeSlots += '</div>';
     
-    return header + timeSlots;
+    return '<div class="week-view-container calendar-view-container">' + header + allDaySection + timeSlots + '</div>';
 }
 
-function generateMonthView() {
+async function generateMonthView() {
+    console.log('生成月视图...');
     const year = currentCalendarDate.getFullYear();
     const month = currentCalendarDate.getMonth();
     
     const firstDay = new Date(year, month, 1);
     const lastDay = new Date(year, month + 1, 0);
     const startDate = new Date(firstDay);
-    startDate.setDate(startDate.getDate() - firstDay.getDay());
+    // 修改为周一开始：计算这个月第一天所在周的周一
+    const firstDayOfWeek = firstDay.getDay();
+    const mondayOffset = firstDayOfWeek === 0 ? -6 : -(firstDayOfWeek - 1);
+    startDate.setDate(startDate.getDate() + mondayOffset);
     
-    const days = ['日', '一', '二', '三', '四', '五', '六'];
+    const days = ['一', '二', '三', '四', '五', '六', '日'];
     
     let calendar = '<div class="bg-white rounded-lg overflow-hidden border border-gray-200">';
     
@@ -2003,21 +2951,45 @@ function generateMonthView() {
     const today = new Date();
     let currentDate = new Date(startDate);
     
+    // 批量获取所有日期的事件数据
+    const datePromises = [];
+    const dates = [];
+    
+    for (let i = 0; i < 42; i++) {
+        const dateForQuery = new Date(currentDate);
+        dates.push(dateForQuery);
+        datePromises.push(getEventsForDate(dateForQuery));
+        currentDate.setDate(currentDate.getDate() + 1);
+    }
+    
+    console.log('批量获取事件数据...');
+    const allEvents = await Promise.all(datePromises);
+    
+    // 重置currentDate用于渲染
+    currentDate = new Date(startDate);
+    
     for (let i = 0; i < 42; i++) {
         const isCurrentMonth = currentDate.getMonth() === month;
         const isToday = isDateToday(currentDate);
-        const events = getEventsForDate(currentDate);
+        const events = allEvents[i] || [];
+        
+        console.log(`日期 ${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, '0')}-${String(currentDate.getDate()).padStart(2, '0')} 的事件:`, events);
         
         calendar += `
             <div class="calendar-day-cell ${!isCurrentMonth ? 'other-month' : ''} ${isToday ? 'today' : ''}" 
-                 onclick="selectDate('${currentDate.toISOString()}')">
+                 onclick="selectDate('${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, '0')}-${String(currentDate.getDate()).padStart(2, '0')}')">
                 <div class="calendar-day-number">${currentDate.getDate()}</div>
-                ${events.slice(0, 2).map(event => `
-                    <div class="calendar-event ${event.type}" onclick="editEvent('${event.id}'); event.stopPropagation();">
-                        ${event.title}
+                <div class="month-events-container">
+                    ${events.slice(0, 2).map((event, index) => `
+                        <div class="calendar-event month-event ${event.type} ${event.isCompleted ? 'completed' : ''}" 
+                             onclick="editEvent('${event.id}'); event.stopPropagation();" 
+                             title="${event.fullContent}">
+                            <span class="event-icon">${event.isAllDay ? '📅' : '⏰'}</span>
+                            <span class="event-text">${event.title.length > 12 ? event.title.substring(0, 12) + '...' : event.title}</span>
                     </div>
                 `).join('')}
-                ${events.length > 2 ? `<div class="text-xs text-gray-500">+${events.length - 2}更多</div>` : ''}
+                </div>
+                ${events.length > 2 ? `<div class="more-events-corner" onclick="showMoreEvents('${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, '0')}-${String(currentDate.getDate()).padStart(2, '0')}', event)">+${events.length - 2}</div>` : ''}
             </div>
         `;
         
@@ -2025,6 +2997,7 @@ function generateMonthView() {
     }
     
     calendar += '</div></div>';
+    console.log('月视图生成完成');
     return calendar;
 }
 
@@ -2033,23 +3006,369 @@ function isDateToday(date) {
     return date.toDateString() === today.toDateString();
 }
 
-function getEventsForDate(date) {
-    // 模拟事件数据 - 实际应用中从API获取
-    const sampleEvents = [
-        { id: '1', title: 'WPS-PO项目日会', type: 'meeting', date: '2025-01-01', time: '09:45' },
-        { id: '2', title: 'AI生成思维导图', type: 'task', date: '2025-01-01', time: '11:00' },
-        { id: '3', title: '产品宣讲会', type: 'meeting', date: '2025-01-02', time: '14:00' }
-    ];
-    
-    const dateStr = date.toISOString().split('T')[0];
-    return sampleEvents.filter(event => event.date === dateStr);
+async function getEventsForDate(date) {
+    try {
+        // 修复时区问题：使用本地日期而不是UTC日期
+        const year = date.getFullYear();
+        const month = String(date.getMonth() + 1).padStart(2, '0');
+        const day = String(date.getDate()).padStart(2, '0');
+        const dateStr = `${year}-${month}-${day}`;
+        console.log('获取日期事件:', dateStr, '原始日期:', date);
+        
+        // 获取日历分类的待办事项（同步的）
+        const calendarResponse = await fetch(`/api/content/calendar`);
+        if (!calendarResponse.ok) {
+            console.error('Calendar API错误:', calendarResponse.status, calendarResponse.statusText);
+        }
+        const calendarResult = await calendarResponse.json();
+        
+        // 获取待办事项分类的数据
+        const todoResponse = await fetch(`/api/content/todo`);
+        if (!todoResponse.ok) {
+            console.error('Todo API错误:', todoResponse.status, todoResponse.statusText);
+        }
+        const todoResult = await todoResponse.json();
+        
+        console.log('API响应 - Calendar:', calendarResult);
+        console.log('API响应 - Todo:', todoResult);
+        
+        const events = [];
+        
+        // 处理日历分类的事项 - 适配API格式
+        const calendarData = calendarResult.success ? calendarResult.data : (Array.isArray(calendarResult) ? calendarResult : []);
+        if (calendarData && calendarData.length > 0) {
+            console.log(`处理 ${calendarData.length} 个日历事项`);
+            calendarData.forEach(item => {
+                // 优先使用due_date（用户指定的时间），然后才使用created_at
+                let itemDate = null;
+                
+                // 首先尝试使用due_date
+                if (item.due_date) {
+                    // 如果due_date包含时间信息，只取日期部分
+                    if (item.due_date.includes('T')) {
+                        itemDate = item.due_date.split('T')[0];
+                    } else if (item.due_date.includes(' ')) {
+                        itemDate = item.due_date.split(' ')[0];
+                    } else {
+                        itemDate = item.due_date;
+                    }
+                    
+                    // 验证due_date的有效性
+                    const dueDate = new Date(itemDate);
+                    if (isNaN(dueDate.getTime()) || dueDate.getFullYear() < 1990) {
+                        console.warn('due_date无效:', item.due_date);
+                        itemDate = null;
+                    }
+                }
+                
+                // 如果due_date无效或不存在，使用created_at作为后备
+                if (!itemDate && item.created_at) {
+                    const date = new Date(item.created_at);
+                    if (!isNaN(date.getTime()) && date.getFullYear() > 1990) {
+                        // 修复时区问题：使用本地日期
+                        const year = date.getFullYear();
+                        const month = String(date.getMonth() + 1).padStart(2, '0');
+                        const day = String(date.getDate()).padStart(2, '0');
+                        itemDate = `${year}-${month}-${day}`;
+                    } else {
+                        const now = new Date();
+                        const year = now.getFullYear();
+                        const month = String(now.getMonth() + 1).padStart(2, '0');
+                        const day = String(now.getDate()).padStart(2, '0');
+                        itemDate = `${year}-${month}-${day}`;
+                        console.warn('日历事项的创建时间无效:', item.created_at, '使用当前日期');
+                    }
+                } else if (!itemDate) {
+                    const now = new Date();
+                    const year = now.getFullYear();
+                    const month = String(now.getMonth() + 1).padStart(2, '0');
+                    const day = String(now.getDate()).padStart(2, '0');
+                    itemDate = `${year}-${month}-${day}`;
+                }
+                let dueDate = null;
+                
+                // 处理多种due_date格式
+                if (item.due_date) {
+                    if (item.due_date.includes('T')) {
+                        dueDate = item.due_date.split('T')[0];
+                    } else if (item.due_date.includes(' ')) {
+                        dueDate = item.due_date.split(' ')[0];
+                    } else {
+                        dueDate = item.due_date;
+                    }
+                }
+                
+                console.log(`事项 ${item.id}: 创建日期=${itemDate}, 截止日期=${dueDate}, 目标日期=${dateStr}`);
+                
+                // 检查日期匹配（更宽松的匹配）
+                if (itemDate === dateStr || dueDate === dateStr) {
+                    const timeInfo = parseTimeFromContent(item.content);
+                    console.log(`匹配的事项: ${item.content}, 时间信息:`, timeInfo);
+                    
+                    events.push({
+                        id: item.id,
+                        title: item.content.length > 50 ? item.content.substring(0, 50) + '...' : item.content,
+                        type: getEventType(item.priority),
+                        date: dueDate || itemDate,
+                        startTime: timeInfo.startTime,
+                        endTime: timeInfo.endTime,
+                        isAllDay: timeInfo.isAllDay,
+                        priority: item.priority || 'medium',
+                        isCompleted: item.is_completed || false,
+                        fullContent: item.content
+                    });
+                }
+            });
+        }
+        
+        // 处理待办事项分类的数据（这些也应该在日历中显示）- 适配API格式  
+        const todoData = todoResult.success ? todoResult.data : (Array.isArray(todoResult) ? todoResult : []);
+        if (todoData && todoData.length > 0) {
+            console.log(`处理 ${todoData.length} 个待办事项`);
+            todoData.forEach(item => {
+                // 优先使用due_date（用户指定的时间），然后才使用created_at
+                let itemDate = null;
+                
+                // 首先尝试使用due_date
+                if (item.due_date) {
+                    // 如果due_date包含时间信息，只取日期部分
+                    if (item.due_date.includes('T')) {
+                        itemDate = item.due_date.split('T')[0];
+                    } else if (item.due_date.includes(' ')) {
+                        itemDate = item.due_date.split(' ')[0];
+                    } else {
+                        itemDate = item.due_date;
+                    }
+                    
+                    // 验证due_date的有效性
+                    const dueDate = new Date(itemDate);
+                    if (isNaN(dueDate.getTime()) || dueDate.getFullYear() < 1990) {
+                        console.warn('due_date无效:', item.due_date);
+                        itemDate = null;
+                    }
+                }
+                
+                // 如果due_date无效或不存在，使用created_at作为后备
+                if (!itemDate && item.created_at) {
+                    const date = new Date(item.created_at);
+                    if (!isNaN(date.getTime()) && date.getFullYear() > 1990) {
+                        // 修复时区问题：使用本地日期
+                        const year = date.getFullYear();
+                        const month = String(date.getMonth() + 1).padStart(2, '0');
+                        const day = String(date.getDate()).padStart(2, '0');
+                        itemDate = `${year}-${month}-${day}`;
+                    } else {
+                        const now = new Date();
+                        const year = now.getFullYear();
+                        const month = String(now.getMonth() + 1).padStart(2, '0');
+                        const day = String(now.getDate()).padStart(2, '0');
+                        itemDate = `${year}-${month}-${day}`;
+                        console.warn('待办事项的创建时间无效:', item.created_at, '使用当前日期');
+                    }
+                } else if (!itemDate) {
+                    const now = new Date();
+                    const year = now.getFullYear();
+                    const month = String(now.getMonth() + 1).padStart(2, '0');
+                    const day = String(now.getDate()).padStart(2, '0');
+                    itemDate = `${year}-${month}-${day}`;
+                }
+                let dueDate = null;
+                
+                // 处理多种due_date格式
+                if (item.due_date) {
+                    if (item.due_date.includes('T')) {
+                        dueDate = item.due_date.split('T')[0];
+                    } else if (item.due_date.includes(' ')) {
+                        dueDate = item.due_date.split(' ')[0];
+                    } else {
+                        dueDate = item.due_date;
+                    }
+                }
+                
+                console.log(`待办事项 ${item.id}: 创建日期=${itemDate}, 截止日期=${dueDate}, 目标日期=${dateStr}`);
+                
+                // 检查日期匹配（更宽松的匹配）
+                if (itemDate === dateStr || dueDate === dateStr) {
+                    const timeInfo = parseTimeFromContent(item.content);
+                    console.log(`匹配的待办事项: ${item.content}, 时间信息:`, timeInfo);
+                    
+                    events.push({
+                        id: item.id,
+                        title: item.content.length > 50 ? item.content.substring(0, 50) + '...' : item.content,
+                        type: 'todo', // 待办事项统一使用todo类型
+                        date: dueDate || itemDate,
+                        startTime: timeInfo.startTime,
+                        endTime: timeInfo.endTime,
+                        isAllDay: timeInfo.isAllDay,
+                        priority: item.priority || 'medium',
+                        isCompleted: item.is_completed || false,
+                        fullContent: item.content
+                    });
+                }
+            });
+        }
+        
+        // 去重处理：防止同一事项在日历中显示多次
+        // 基于内容、日期和时间进行去重
+        const uniqueEvents = [];
+        const seen = new Set();
+        
+        events.forEach(event => {
+            // 创建唯一标识：内容 + 日期 + 开始时间
+            const key = `${event.fullContent.trim()}_${event.date}_${event.startTime || 'allday'}_${event.endTime || 'allday'}`;
+            
+            if (!seen.has(key)) {
+                seen.add(key);
+                uniqueEvents.push(event);
+            } else {
+                console.log('去重：重复事项', event.title);
+            }
+        });
+        
+        console.log(`${dateStr} 找到 ${events.length} 个事件，去重后 ${uniqueEvents.length} 个:`, uniqueEvents);
+        return uniqueEvents;
+    } catch (error) {
+        console.error('获取日历事件失败:', error);
+        return [];
+    }
 }
 
-function getEventsForHour(date, hour) {
-    const events = getEventsForDate(date);
+// 解析内容中的时间信息
+function parseTimeFromContent(content) {
+    console.log('解析时间内容:', content);
+    
+    // 时间模式匹配：支持多种时间格式
+    const timePatterns = [
+        /(\d{1,2})[:：]\s*(\d{2})\s*[-到至～]\s*(\d{1,2})[:：]\s*(\d{2})/g, // 9:00-11:00
+        /(\d{1,2})\s*[点时]\s*(\d{0,2})\s*[分]?\s*[-到至～]\s*(\d{1,2})\s*[点时]\s*(\d{0,2})\s*[分]?/g, // 9点到11点
+        /[上下午早晚夜深凌晨]\s*(\d{1,2})[:：]\s*(\d{2})/g, // 上午9:00, 下午2:00
+        /[上下午早晚夜深凌晨]\s*(\d{1,2})\s*[点时]/g, // 上午9点, 下午2点
+        /(\d{1,2})[:：]\s*(\d{2})/g, // 9:00, 14:30
+        /(\d{1,2})\s*[点时]/g, // 9点, 14时
+        /(\d{1,2})\s*[点时]\s*(\d{1,2})\s*[分]/g // 9点30分
+    ];
+    
+    let startTime = null;
+    let endTime = null;
+    let isAllDay = true;
+    
+    for (const pattern of timePatterns) {
+        const matches = content.match(pattern);
+        if (matches && matches.length > 0) {
+            console.log('匹配的时间模式:', matches);
+            const timeStr = matches[0];
+            
+            // 检查是否是时间段
+            if (timeStr.includes('-') || timeStr.includes('到') || timeStr.includes('至') || timeStr.includes('～')) {
+                const parts = timeStr.split(/[-到至～]/);
+                if (parts.length >= 2) {
+                    startTime = extractHour(parts[0].trim());
+                    endTime = extractHour(parts[1].trim());
+                    if (startTime !== null && endTime !== null) {
+                        isAllDay = false;
+                        console.log('时间段解析结果:', { startTime, endTime, isAllDay });
+                        break;
+                    }
+                }
+            } else {
+                // 单个时间点
+                const hour = extractHour(timeStr);
+                if (hour !== null) {
+                    startTime = hour;
+                    endTime = hour + 1; // 默认持续1小时
+                    isAllDay = false;
+                    console.log('单个时间解析结果:', { startTime, endTime, isAllDay });
+                    break;
+                }
+            }
+        }
+    }
+    
+    // 如果没有找到具体时间，检查是否有"今天"、"明天"等日期关键词但无具体时间
+    if (isAllDay) {
+        const hasDateKeywords = /今天|明天|后天|昨天|今日|明日|这周|下周|本月|下月/.test(content);
+        console.log('全天事件解析结果:', { startTime, endTime, isAllDay, hasDateKeywords });
+    }
+    
+    return { startTime, endTime, isAllDay };
+}
+
+// 从时间字符串中提取小时数
+function extractHour(timeStr) {
+    console.log('提取小时数:', timeStr);
+    
+    // 中文数字转换映射
+    const chineseNumbers = {
+        '零': 0, '一': 1, '二': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9,
+        '十': 10, '十一': 11, '十二': 12, '十三': 13, '十四': 14, '十五': 15, '十六': 16, '十七': 17, '十八': 18, '十九': 19,
+        '二十': 20, '二十一': 21, '二十二': 22, '二十三': 23,
+        '两': 2, '半': 30  // "两"通常指2，"半"可能出现在"两点半"中
+    };
+    
+    let hour = null;
+    
+    // 首先尝试匹配中文数字
+    for (const [chinese, number] of Object.entries(chineseNumbers)) {
+        if (timeStr.includes(chinese + '点') || timeStr.includes(chinese + '时')) {
+            hour = number;
+            console.log(`匹配中文数字: ${chinese} = ${hour}`);
+            break;
+        }
+    }
+    
+    // 如果没有匹配到中文数字，尝试阿拉伯数字
+    if (hour === null) {
+    const hourMatch = timeStr.match(/(\d{1,2})/);
+    if (hourMatch) {
+            hour = parseInt(hourMatch[1]);
+            console.log(`匹配阿拉伯数字: ${hour}`);
+        }
+    }
+        
+    if (hour !== null) {
+        // 处理上午下午
+        if (timeStr.includes('下午') || timeStr.includes('晚') || timeStr.includes('夜') || timeStr.includes('深')) {
+            if (hour >= 1 && hour <= 11) {
+                hour += 12; // 下午1点 = 13点, 下午2点 = 14点
+            }
+        } else if (timeStr.includes('上午') || timeStr.includes('早') || timeStr.includes('凌晨')) {
+            if (hour === 12) {
+                hour = 0; // 上午12点 = 0点
+            }
+        }
+        
+        // 处理特殊情况
+        if (hour === 24) hour = 0; // 24点 = 0点
+        
+        const result = Math.max(0, Math.min(23, hour)); // 确保在0-23范围内
+        console.log('最终提取小时结果:', result);
+        return result;
+    }
+    
+    console.log('无法提取小时数');
+    return null;
+}
+
+// 根据优先级确定事件类型
+function getEventType(priority) {
+    switch (priority) {
+        case 'high': return 'urgent';
+        case 'medium': return 'meeting';
+        case 'low': return 'task';
+        default: return 'task';
+    }
+}
+
+async function getEventsForHour(date, hour) {
+    const events = await getEventsForDate(date);
     return events.filter(event => {
-        const eventHour = parseInt(event.time.split(':')[0]);
-        return eventHour === hour;
+        if (event.isAllDay) return false; // 全天事件不显示在特定小时
+        
+        if (event.startTime !== null && event.endTime !== null) {
+            return hour >= event.startTime && hour < event.endTime;
+        }
+        
+        return false;
     });
 }
 
@@ -2058,9 +3377,830 @@ function selectDate(dateStr) {
     switchCalendarView('day');
 }
 
-function editEvent(eventId) {
-    showToast('编辑事件功能开发中...');
+// 刷新日历显示（供外部调用）
+function refreshCalendar() {
+    updateCalendarDisplay();
 }
+
+// 为了兼容性，也提供一个全局函数
+window.refreshCalendar = refreshCalendar;
+
+// 为全局使用，暴露时间段事项弹窗函数
+window.showTimeSlotEvents = showTimeSlotEvents;
+
+// 显示更多事项的弹窗
+async function showMoreEvents(dateStr, event) {
+    event.stopPropagation(); // 阻止点击事件冒泡到日期单元格
+    
+    try {
+        const events = await getEventsForDate(new Date(dateStr));
+        
+        if (events.length === 0) {
+            showToast('该日期没有事项', 'warning');
+            return;
+        }
+        
+        // 创建弹窗HTML
+        const modal = document.createElement('div');
+        modal.id = 'more-events-modal';
+        modal.className = 'fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50';
+        
+        // 格式化日期
+        const date = new Date(dateStr);
+        const formattedDate = `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日`;
+        
+        modal.innerHTML = `
+            <div class="bg-white rounded-2xl shadow-soft max-w-md w-full mx-4 max-h-[80vh] overflow-hidden">
+                <div class="flex items-center justify-between p-6 border-b border-border-light">
+                    <h3 class="text-lg font-semibold text-text-primary">${formattedDate} 的事项</h3>
+                    <button onclick="closeMoreEventsModal()" class="text-text-secondary hover:text-text-primary transition-colors">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+                <div class="p-4 overflow-y-auto max-h-96">
+                    <div class="space-y-3">
+                        ${events.map(event => `
+                            <div class="flex items-start space-x-3 p-3 rounded-lg border border-gray-100 hover:bg-gray-50 transition-colors">
+                                <div class="flex-shrink-0 w-8 h-8 rounded-lg ${getEventTypeClass(event.type)} flex items-center justify-center">
+                                    <i class="fas ${getEventIcon(event.type)} text-white text-sm"></i>
+                                </div>
+                                <div class="flex-1 min-w-0">
+                                    <div class="flex items-center space-x-2">
+                                        <h4 class="text-sm font-medium text-text-primary truncate ${event.isCompleted ? 'line-through text-gray-500' : ''}">${event.title}</h4>
+                                        ${event.isCompleted ? '<i class="fas fa-check text-green-500 text-xs"></i>' : ''}
+                                    </div>
+                                    ${event.fullContent !== event.title ? `<p class="text-xs text-text-secondary mt-1 line-clamp-2">${event.fullContent}</p>` : ''}
+                                    <div class="flex items-center space-x-2 mt-2 text-xs text-text-secondary">
+                                        ${event.isAllDay ? 
+                                            '<span class="flex items-center"><i class="fas fa-calendar mr-1"></i>全天</span>' : 
+                                            `<span class="flex items-center"><i class="fas fa-clock mr-1"></i>${String(event.startTime || 0).padStart(2, '0')}:00-${String(event.endTime || 23).padStart(2, '0')}:00</span>`
+                                        }
+                                        ${event.priority > 1 ? `<span class="px-1.5 py-0.5 rounded-full ${event.priority === 3 ? 'bg-red-100 text-red-700' : 'bg-orange-100 text-orange-700'}">${event.priority === 3 ? '高' : '中'}</span>` : ''}
+                                    </div>
+                                </div>
+                                <button onclick="editEvent('${event.id}')" class="flex-shrink-0 p-1 text-gray-400 hover:text-primary transition-colors" title="编辑">
+                                    <i class="fas fa-edit text-xs"></i>
+                                </button>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+                <div class="p-4 border-t border-border-light bg-gray-50">
+                    <button onclick="closeMoreEventsModal()" class="w-full px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary-dark transition-colors">
+                        关闭
+                    </button>
+                </div>
+            </div>
+        `;
+        
+        document.body.appendChild(modal);
+        
+        // 添加点击背景关闭功能
+        modal.addEventListener('click', function(e) {
+            if (e.target === modal) {
+                closeMoreEventsModal();
+            }
+        });
+        
+    } catch (error) {
+        console.error('显示更多事项失败:', error);
+        showToast('加载事项失败', 'error');
+    }
+}
+
+// 关闭更多事项弹窗
+function closeMoreEventsModal() {
+    const modal = document.getElementById('more-events-modal');
+    if (modal) {
+        modal.remove();
+    }
+}
+
+// 获取事件类型的CSS类
+function getEventTypeClass(type) {
+    switch (type) {
+        case 'urgent': return 'bg-red-500';
+        case 'meeting': return 'bg-blue-500';
+        case 'task': return 'bg-green-500';
+        case 'todo': return 'bg-blue-500';
+        default: return 'bg-gray-500';
+    }
+}
+
+// 获取事件类型的图标
+function getEventIcon(type) {
+    switch (type) {
+        case 'urgent': return 'fa-exclamation-triangle';
+        case 'meeting': return 'fa-users';
+        case 'task': return 'fa-tasks';
+        case 'todo': return 'fa-check-square';
+        default: return 'fa-circle';
+    }
+}
+
+// 事件编辑函数
+async function editEvent(eventId) {
+    try {
+        // 获取事件详情
+        const response = await fetch(`/api/content/${eventId}`);
+        if (!response.ok) {
+            showToast('获取事项详情失败', 'error');
+            return;
+        }
+        
+        const responseData = await response.json();
+        if (!responseData.success) {
+            showToast(responseData.error || '获取事项详情失败', 'error');
+            return;
+        }
+        
+        const event = responseData.content;
+        console.log('编辑事件完整数据:', event);
+        console.log('due_date:', event.due_date);
+        console.log('due_time:', event.due_time);
+        
+        // 格式化时间输入字段的辅助函数
+        function formatTimeForInput(timeStr) {
+            if (!timeStr) return '';
+            
+            // 如果已经是 HH:MM 格式，直接返回
+            if (/^\d{2}:\d{2}$/.test(timeStr)) {
+                return timeStr;
+            }
+            
+            // 如果是 HH:MM:SS 格式，取前5位
+            if (/^\d{2}:\d{2}:\d{2}$/.test(timeStr)) {
+                return timeStr.substring(0, 5);
+            }
+            
+            // 如果只是小时数（如 "14"），转换为 "14:00"
+            if (/^\d{1,2}$/.test(timeStr)) {
+                const hour = parseInt(timeStr);
+                if (hour >= 0 && hour <= 23) {
+                    return `${String(hour).padStart(2, '0')}:00`;
+                }
+            }
+            
+            // 尝试解析其他格式
+            try {
+                const date = new Date(`2000-01-01 ${timeStr}`);
+                if (!isNaN(date.getTime())) {
+                    const hours = String(date.getHours()).padStart(2, '0');
+                    const minutes = String(date.getMinutes()).padStart(2, '0');
+                    return `${hours}:${minutes}`;
+                }
+            } catch (e) {
+                console.warn('时间格式解析失败:', timeStr);
+            }
+            
+            return '';
+        }
+        
+        // 格式化日期输入字段的辅助函数
+        function formatDateForInput(dateStr) {
+            if (!dateStr) return '';
+            
+            // 如果已经是 YYYY-MM-DD 格式，直接返回
+            if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+                return dateStr;
+            }
+            
+            // 尝试解析其他日期格式
+            try {
+                const date = new Date(dateStr);
+                if (!isNaN(date.getTime())) {
+                    const year = date.getFullYear();
+                    const month = String(date.getMonth() + 1).padStart(2, '0');
+                    const day = String(date.getDate()).padStart(2, '0');
+                    return `${year}-${month}-${day}`;
+                }
+            } catch (e) {
+                console.warn('日期格式解析失败:', dateStr);
+            }
+            
+            return '';
+        }
+        
+        // 创建编辑模态框
+        const editModal = document.createElement('div');
+        editModal.id = 'edit-event-modal';
+        editModal.className = 'fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-[60]';
+        
+        // 处理标签显示
+        let tagsString = '';
+        if (event.tags && Array.isArray(event.tags)) {
+            tagsString = event.tags.join(', ');
+        } else if (typeof event.tags === 'string') {
+            try {
+                const tagArray = JSON.parse(event.tags);
+                tagsString = Array.isArray(tagArray) ? tagArray.join(', ') : '';
+            } catch (e) {
+                tagsString = event.tags;
+            }
+        }
+
+        editModal.innerHTML = `
+            <div class="bg-white rounded-2xl shadow-soft max-w-lg w-full mx-4 max-h-[90vh] overflow-hidden">
+                <div class="flex items-center justify-between p-6 border-b border-border-light">
+                    <h3 class="text-lg font-semibold text-text-primary">编辑内容</h3>
+                    <button onclick="closeEditEventModal()" class="text-text-secondary hover:text-text-primary transition-colors">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+                <div class="p-6 overflow-y-auto max-h-[60vh]">
+                    <div class="space-y-4">
+                        <!-- 标题 -->
+                        <div>
+                            <label class="block text-sm font-medium text-text-primary mb-2">标题</label>
+                            <input type="text" id="edit-calendar-title" 
+                                   class="w-full px-3 py-2 border border-border-light rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+                                   placeholder="请输入标题" value="${event.title || ''}">
+                        </div>
+                        
+                        <!-- 内容 -->
+                        <div>
+                            <label class="block text-sm font-medium text-text-primary mb-2">内容</label>
+                            <textarea id="edit-calendar-content" rows="6"
+                                      class="w-full px-3 py-2 border border-border-light rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all resize-none"
+                                      placeholder="请输入内容">${event.content || ''}</textarea>
+                        </div>
+                        
+                        <!-- 优先级 -->
+                        <div>
+                            <label class="block text-sm font-medium text-text-primary mb-2">优先级</label>
+                            <select id="edit-calendar-priority" 
+                                    class="w-full px-3 py-2 border border-border-light rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all">
+                                <option value="1" ${event.priority === 1 ? 'selected' : ''}>低优先级</option>
+                                <option value="2" ${event.priority === 2 ? 'selected' : ''}>中优先级</option>
+                                <option value="3" ${event.priority === 3 ? 'selected' : ''}>高优先级</option>
+                            </select>
+                        </div>
+                        
+                        <!-- 截止日期和时间 -->
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-sm font-medium text-text-primary mb-2">截止日期</label>
+                                <input type="date" id="edit-calendar-due-date" 
+                                       class="w-full px-3 py-2 border border-border-light rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+                                       value="${formatDateForInput(event.due_date)}">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-text-primary mb-2">截止时间</label>
+                                <input type="time" id="edit-calendar-due-time" 
+                                       class="w-full px-3 py-2 border border-border-light rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+                                       value="${formatTimeForInput(event.due_time)}">
+                            </div>
+                        </div>
+                        
+                        <!-- 标签 -->
+                        <div>
+                            <label class="block text-sm font-medium text-text-primary mb-2">标签（用逗号分隔）</label>
+                            <input type="text" id="edit-calendar-tags" 
+                                   class="w-full px-3 py-2 border border-border-light rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+                                   placeholder="例如：工作, 重要, 紧急" value="${tagsString}">
+                        </div>
+                        
+                        <!-- 完成状态 -->
+                        <div class="flex items-center space-x-2">
+                            <input type="checkbox" id="edit-calendar-completed" class="w-4 h-4 text-primary border-gray-300 rounded focus:ring-primary" ${event.is_completed ? 'checked' : ''}>
+                            <label for="edit-calendar-completed" class="text-sm text-text-primary">已完成</label>
+                        </div>
+                    </div>
+                </div>
+                <div class="flex space-x-3 p-6 border-t border-border-light bg-gray-50">
+                    <button onclick="closeEditEventModal()" class="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors">
+                        取消
+                    </button>
+                    <button onclick="saveEventEdit('${eventId}')" class="flex-1 px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary-dark transition-colors">
+                        保存
+                    </button>
+                </div>
+            </div>
+        `;
+        
+        document.body.appendChild(editModal);
+        
+        // 添加点击背景关闭功能
+        editModal.addEventListener('click', function(e) {
+            if (e.target === editModal) {
+                closeEditEventModal();
+            }
+        });
+        
+        // 关闭更多事项弹窗
+        closeMoreEventsModal();
+        closeTimeSlotEventsModal();
+        
+    } catch (error) {
+        console.error('编辑事件失败:', error);
+        showToast('编辑事项失败', 'error');
+    }
+}
+
+// 关闭编辑事项弹窗
+function closeEditEventModal() {
+    const modal = document.getElementById('edit-event-modal');
+    if (modal) {
+        modal.remove();
+    }
+}
+
+// 保存事项编辑
+async function saveEventEdit(eventId) {
+    try {
+        // 获取表单数据 - 使用新的字段ID
+        const title = document.getElementById('edit-calendar-title').value.trim();
+        const content = document.getElementById('edit-calendar-content').value.trim();
+        const priority = parseInt(document.getElementById('edit-calendar-priority').value);
+        const dueDate = document.getElementById('edit-calendar-due-date').value;
+        const dueTime = document.getElementById('edit-calendar-due-time').value;
+        const tagsInput = document.getElementById('edit-calendar-tags').value.trim();
+        const isCompleted = document.getElementById('edit-calendar-completed').checked;
+        
+        // 处理标签（从逗号分隔的字符串转换为数组）
+        const tags = tagsInput ? tagsInput.split(',').map(tag => tag.trim()).filter(tag => tag) : [];
+        
+        // 验证必填字段
+        if (!content) {
+            showToast('请输入事项内容', 'warning');
+            return;
+        }
+        
+        // 获取原始事项信息用于比较是否有变化
+        const originalResponse = await fetch(`/api/content/${eventId}`);
+        if (!originalResponse.ok) {
+            throw new Error('获取原始事项失败');
+        }
+        const originalResponseData = await originalResponse.json();
+        if (!originalResponseData.success) {
+            throw new Error('获取原始事项失败');
+        }
+        const originalEvent = originalResponseData.content;
+        
+        // 检查是否有实际变化
+        const originalTags = Array.isArray(originalEvent.tags) ? originalEvent.tags.join(', ') : '';
+        const hasChanges = (
+            title !== (originalEvent.title || '') ||
+            content !== (originalEvent.content || '') ||
+            priority !== (originalEvent.priority || 1) ||
+            dueDate !== (originalEvent.due_date || '') ||
+            dueTime !== (originalEvent.due_time || '') ||
+            tagsInput !== originalTags ||
+            isCompleted !== (originalEvent.is_completed || false)
+        );
+        
+        // 如果没有变化，直接关闭模态框
+        if (!hasChanges) {
+            closeEditEventModal();
+            showToast('没有检测到修改', 'info');
+            return;
+        }
+        
+        // 显示保存提示
+        showToast('正在保存...', 'info');
+        
+        // 更新事项 - 使用统一的API格式
+        const updateResponse = await fetch(`/api/content/${eventId}`, {
+            method: 'PUT',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                title: title,
+                content: content,
+                priority: priority,
+                due_date: dueDate || null,
+                due_time: dueTime || null,
+                tags: JSON.stringify(tags),
+                is_completed: isCompleted
+            })
+        });
+        
+        if (!updateResponse.ok) {
+            const errorData = await updateResponse.json();
+            throw new Error(errorData.error || '更新失败');
+        }
+        
+        // 如果内容发生变化，需要重新分类
+        if (originalEvent.content !== content) {
+            console.log('内容发生变化，重新分类事项...');
+            
+            // 调用分类API重新分类
+            const classifyResponse = await fetch('/api/classify-content', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    content: content,
+                    update_id: eventId // 传递要更新的ID
+                })
+            });
+            
+            if (!classifyResponse.ok) {
+                console.warn('重新分类失败，但事项已更新');
+            } else {
+                console.log('重新分类成功');
+            }
+        }
+        
+        // 立即清除事件缓存确保获取最新数据
+        if (window.eventCache) {
+            window.eventCache = {};
+            console.log('已清除事件缓存');
+        }
+        
+        // 显示成功消息
+        showToast('事项已更新', 'success');
+        
+        // 关闭编辑模态框
+        closeEditEventModal();
+        
+        // 等待模态框完全关闭后再刷新
+        setTimeout(async () => {
+            console.log('开始刷新所有视图...');
+            await refreshAllViews();
+            
+            // 额外确保当前视图刷新（特别针对当前正在显示的视图）
+            setTimeout(async () => {
+                console.log('执行当前视图的额外刷新确保完全同步...');
+                await refreshCalendarViews();
+                
+                // 强制触发当前视图的重新选择以确保彻底刷新
+                const activeTab = document.querySelector('.calendar-nav button.active, .calendar-view-btn.active');
+                if (activeTab) {
+                    const viewType = activeTab.getAttribute('data-view') || 
+                                   (activeTab.textContent.trim() === '日' ? 'day' :
+                                    activeTab.textContent.trim() === '周' ? 'week' : 'month');
+                    console.log(`强制重新切换到${viewType}视图`);
+                    
+                    if (typeof switchCalendarView === 'function') {
+                        switchCalendarView(viewType);
+                    }
+                }
+            }, 200);
+        }, 100);
+        
+    } catch (error) {
+        console.error('保存事项编辑失败:', error);
+        showToast('保存失败，请重试', 'error');
+    }
+}
+
+// 刷新所有日历视图
+async function refreshCalendarViews() {
+    try {
+        console.log('开始强制刷新日历视图...');
+        
+        // 获取当前视图类型
+        const activeTab = document.querySelector('.calendar-nav button.active');
+        if (!activeTab) {
+            console.warn('未找到当前活跃的日历标签页');
+            return;
+        }
+        
+        const currentView = activeTab.textContent.trim();
+        console.log(`当前视图: ${currentView}`);
+        
+        // 获取日历内容容器
+        const calendarContent = document.getElementById('calendar-content');
+        if (!calendarContent) {
+            console.error('未找到日历内容容器');
+            return;
+        }
+        
+        // 强制清空当前内容并显示加载状态
+        calendarContent.innerHTML = `
+            <div class="flex items-center justify-center h-64">
+                <div class="text-center">
+                    <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-4"></div>
+                    <div class="text-text-secondary">正在刷新${currentView}视图...</div>
+                </div>
+            </div>
+        `;
+        
+        // 短暂延迟确保 DOM 更新
+        await new Promise(resolve => setTimeout(resolve, 50));
+        
+        // 重新生成当前视图
+        console.log(`重新生成${currentView}视图`);
+        switch (currentView) {
+            case '日':
+                await generateDayView();
+                console.log('日视图生成完成');
+                break;
+            case '周':
+                await generateWeekView();
+                console.log('周视图生成完成');
+                break;
+            case '月':
+                await generateMonthView();
+                console.log('月视图生成完成');
+                break;
+            default:
+                console.warn(`未知的视图类型: ${currentView}`);
+        }
+        
+        console.log(`${currentView}视图刷新完成`);
+        
+    } catch (error) {
+        console.error('刷新日历视图失败:', error);
+        // 如果刷新失败，尝试重置到默认状态
+        const calendarContent = document.getElementById('calendar-content');
+        if (calendarContent) {
+            calendarContent.innerHTML = '<div class="flex items-center justify-center h-32"><div class="text-text-secondary">刷新失败，请重新选择视图</div></div>';
+        }
+    }
+}
+
+// 刷新所有相关视图（日历 + 待办事项）
+async function refreshAllViews() {
+    try {
+        console.log('刷新所有相关视图...');
+        
+        // 清理可能的缓存
+        if (window.eventCache) {
+            window.eventCache = {};
+        }
+        
+        // 1. 强制刷新日历视图
+        await refreshCalendarViews();
+        
+        // 2. 强制刷新右侧待办事项列表
+        if (typeof loadContent === 'function') {
+            // 获取当前活跃的分类
+            const activeCategory = document.querySelector('.category-button.bg-primary')?.textContent?.trim();
+            if (activeCategory) {
+                const categoryMap = {
+                    '待办事项': 'todo',
+                    '灵感想法': 'inspiration', 
+                    '链接收藏': 'links',
+                    '图片收藏': 'images',
+                    '文件管理': 'files',
+                    '保密信息': 'password'
+                };
+                const category = categoryMap[activeCategory] || 'todo';
+                console.log(`强制刷新分类：${category}`);
+                await loadContent(category);
+            } else {
+                // 默认刷新待办事项
+                console.log('强制刷新默认分类：todo');
+                await loadContent('todo');
+            }
+        }
+        
+        // 3. 如果存在管理任务界面，也刷新它
+        if (typeof refreshManageView === 'function') {
+            await refreshManageView();
+        }
+        
+        // 4. 已经通过 refreshCalendarViews() 处理了日历刷新
+        console.log('日历视图已通过 refreshCalendarViews() 刷新');
+        
+        console.log('所有视图刷新完成');
+        
+    } catch (error) {
+        console.error('刷新所有视图失败:', error);
+    }
+}
+
+// 为兼容性添加刷新管理任务视图的函数
+async function refreshManageView() {
+    try {
+        // 如果当前在管理任务模式，刷新对应内容
+        const manageModal = document.getElementById('manage-modal');
+        if (manageModal && !manageModal.classList.contains('hidden')) {
+            // 重新加载管理界面的内容
+            const activeCategory = currentManageCategory || 'todo';
+            if (typeof loadManageContent === 'function') {
+                loadManageContent(activeCategory);
+            }
+        }
+    } catch (error) {
+        console.error('刷新管理视图失败:', error);
+    }
+}
+
+// 为了兼容性，也提供一个全局函数
+window.editEvent = editEvent;
+window.closeEditEventModal = closeEditEventModal;
+window.saveEventEdit = saveEventEdit;
+
+// 调试功能：检查待办事项和日历同步
+window.debugTodoCalendarSync = async function() {
+    try {
+        console.log('=== 开始调试待办事项和日历同步 ===');
+        
+        const response = await fetch('/api/debug/todo-calendar-sync');
+        const result = await response.json();
+        
+        if (result.success) {
+            console.log('📊 调试结果:');
+            console.log(`📅 今天日期: ${result.today}`);
+            console.log(`✅ 待办事项数量: ${result.todo_count}`);
+            console.log(`📋 日历事项数量: ${result.calendar_count}`);
+            
+            console.log('\n📝 待办事项列表:');
+            result.todo_items.forEach((item, index) => {
+                console.log(`${index + 1}. ${item.content}`);
+                console.log(`   截止日期: ${item.due_date || '无'}`);
+                console.log(`   截止时间: ${item.due_time || '无'}`);
+                console.log(`   创建时间: ${item.created_at}`);
+                console.log('   ---');
+            });
+            
+            console.log('\n📅 日历事项列表:');
+            result.calendar_items.forEach((item, index) => {
+                console.log(`${index + 1}. ${item.content}`);
+                console.log(`   截止日期: ${item.due_date || '无'}`);
+                console.log(`   截止时间: ${item.due_time || '无'}`);
+                console.log(`   创建时间: ${item.created_at}`);
+                console.log('   ---');
+            });
+            
+            // 检查今天有哪些事项
+            const todayItems = result.todo_items.filter(item => 
+                item.due_date === result.today || 
+                (item.created_at && item.created_at.startsWith(result.today))
+            );
+            
+            console.log(`\n🎯 今天的事项 (${todayItems.length} 个):`);
+            todayItems.forEach(item => {
+                console.log(`- ${item.content}`);
+            });
+            
+            // 强制刷新日历
+            console.log('\n🔄 强制刷新日历...');
+            await updateCalendarDisplay();
+            
+            showToast(`调试完成！待办: ${result.todo_count}个, 日历: ${result.calendar_count}个, 今天: ${todayItems.length}个`, 'success');
+            
+        } else {
+            console.error('调试失败:', result.error);
+            showToast('调试失败: ' + result.error, 'error');
+        }
+        
+    } catch (error) {
+        console.error('调试API请求失败:', error);
+        showToast('调试API请求失败: ' + error.message, 'error');
+    }
+    
+    console.log('=== 调试完成 ===');
+};
+
+// 测试时间解析功能
+window.testTimeParser = function(content) {
+    console.log('=== 测试时间解析 ===');
+    console.log('输入内容:', content);
+    
+    // 直接调用前端解析函数
+    const timeInfo = parseTimeFromContent(content);
+    console.log('解析结果:', timeInfo);
+    
+    if (timeInfo.isAllDay) {
+        console.log('✅ 识别为全天事件');
+    } else {
+        console.log(`⏰ 识别为定时事件: ${timeInfo.startTime}:00 - ${timeInfo.endTime}:00`);
+    }
+    
+    return timeInfo;
+};
+
+// 快速测试常见时间表达
+window.quickTimeTest = function() {
+    const testCases = [
+        '今天晚上11点吃烧烤',
+        '明天上午9点项目总结会',
+        '下午2点开会',
+        '今天全天休假',
+        '9:00-11:00会议'
+    ];
+    
+    console.log('=== 快速时间解析测试 ===');
+    testCases.forEach(text => {
+        console.log(`\n测试: "${text}"`);
+        window.testTimeParser(text);
+    });
+};
+
+// 显示时间段事项的弹窗
+async function showTimeSlotEvents(dateStr, hour, event) {
+    event.stopPropagation(); // 阻止事件冒泡
+    
+    try {
+        const events = await getEventsForHour(new Date(dateStr), hour);
+        
+        if (events.length === 0) {
+            showToast('该时间段没有事项', 'warning');
+            return;
+        }
+        
+        // 创建弹窗HTML
+        const modal = document.createElement('div');
+        modal.id = 'time-slot-events-modal';
+        modal.className = 'fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50';
+        
+        // 格式化时间
+        const timeTitle = `${String(hour).padStart(2, '0')}:00 - ${String(hour + 1).padStart(2, '0')}:00`;
+        const date = new Date(dateStr);
+        const formattedDate = `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日`;
+        
+        modal.innerHTML = `
+            <div class="bg-white rounded-2xl shadow-soft max-w-md w-full mx-4 max-h-[80vh] overflow-hidden">
+                <div class="flex items-center justify-between p-6 border-b border-border-light">
+                    <h3 class="text-lg font-semibold text-text-primary">${formattedDate} ${timeTitle}</h3>
+                    <button onclick="closeTimeSlotEventsModal()" class="text-text-secondary hover:text-text-primary transition-colors">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+                <div class="p-4 overflow-y-auto max-h-96">
+                    <div class="space-y-3">
+                        ${events.map(event => `
+                            <div class="flex items-start space-x-3 p-3 rounded-lg border border-gray-100 hover:bg-gray-50 transition-colors">
+                                <div class="flex-shrink-0 w-8 h-8 rounded-lg ${getEventTypeClass(event.type)} flex items-center justify-center">
+                                    <i class="fas ${getEventIcon(event.type)} text-white text-sm"></i>
+                                </div>
+                                <div class="flex-1 min-w-0">
+                                    <div class="flex items-center space-x-2">
+                                        <h4 class="text-sm font-medium text-text-primary truncate ${event.isCompleted ? 'line-through text-gray-500' : ''}">${event.title}</h4>
+                                        ${event.isCompleted ? '<i class="fas fa-check text-green-500 text-xs"></i>' : ''}
+                                    </div>
+                                    ${event.fullContent !== event.title ? `<p class="text-xs text-text-secondary mt-1 line-clamp-2">${event.fullContent}</p>` : ''}
+                                    <div class="flex items-center space-x-2 mt-2 text-xs text-text-secondary">
+                                        ${event.startTime && event.endTime ? 
+                                            `<span class="flex items-center"><i class="fas fa-clock mr-1"></i>${String(event.startTime).padStart(2, '0')}:00-${String(event.endTime).padStart(2, '0')}:00</span>` : 
+                                            '<span class="flex items-center"><i class="fas fa-calendar mr-1"></i>全天</span>'
+                                        }
+                                        ${event.priority > 1 ? `<span class="px-1.5 py-0.5 rounded-full ${event.priority === 3 ? 'bg-red-100 text-red-700' : 'bg-orange-100 text-orange-700'}">${event.priority === 3 ? '高' : '中'}</span>` : ''}
+                                    </div>
+                                </div>
+                                <button onclick="editEvent('${event.id}')" class="flex-shrink-0 p-1 text-gray-400 hover:text-primary transition-colors" title="编辑">
+                                    <i class="fas fa-edit text-xs"></i>
+                                </button>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            </div>
+        `;
+        
+        document.body.appendChild(modal);
+        
+        // 点击背景关闭弹窗
+        modal.addEventListener('click', function(e) {
+            if (e.target === modal) {
+                closeTimeSlotEventsModal();
+            }
+        });
+        
+        // ESC键关闭弹窗
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape') {
+                closeTimeSlotEventsModal();
+            }
+        });
+        
+    } catch (error) {
+        console.error('显示时间段事项失败:', error);
+        showToast('加载事项失败', 'error');
+    }
+}
+
+// 关闭时间段事项弹窗
+function closeTimeSlotEventsModal() {
+    const modal = document.getElementById('time-slot-events-modal');
+    if (modal) {
+        modal.remove();
+    }
+}
+
+// 调试函数：手动检查事件数据
+window.debugCalendarEvents = async function(dateStr = null) {
+    if (!dateStr) {
+        dateStr = currentCalendarDate.toISOString().split('T')[0];
+    }
+    console.log('=== 调试日历事件 ===');
+    console.log('查询日期:', dateStr);
+    
+    try {
+        const targetDate = new Date(dateStr + 'T00:00:00');
+        const events = await getEventsForDate(targetDate);
+        console.log('找到的事件:', events);
+        return events;
+    } catch (error) {
+        console.error('调试错误:', error);
+        return [];
+    }
+};
+
+// 调试函数：强制刷新今天的日历
+window.forceRefreshToday = function() {
+    console.log('强制刷新今天的日历...');
+    currentCalendarDate = new Date();
+    updateCalendarDisplay();
+};
+
+
 
 function addQuickEvent() {
     const input = document.getElementById('quick-event-input');
@@ -2158,7 +4298,15 @@ async function addSubcategoryPrompt(type) {
 // 倒计时工具
 function computeCountdown(dueDate, dueTime) {
     if (!dueDate) return '';
+    
     const target = new Date(`${dueDate} ${dueTime || '23:59'}`.replace(/-/g, '/'));
+    
+    // 检查日期是否有效
+    if (isNaN(target.getTime()) || target.getFullYear() < 1990) {
+        console.warn('无效的截止日期:', dueDate, dueTime);
+        return '';
+    }
+    
     const now = new Date();
     const ms = target - now;
     if (isNaN(ms)) return '';
@@ -2227,7 +4375,8 @@ function updateCountdowns() {
 async function loadRecentTodos() {
     try {
         const response = await apiRequest('/api/content/todo?limit=5');
-        const todos = response || [];
+        // 适配新的API返回格式
+        const todos = response.success ? (response.data || []) : (Array.isArray(response) ? response : []);
         const container = document.getElementById('recent-todos');
         
         if (todos.length === 0) {
@@ -2254,7 +4403,14 @@ async function loadRecentTodos() {
         
         container.innerHTML = recentTodos.map(todo => {
             const isCompleted = todo.is_completed;
-            const isOverdue = todo.due_date && new Date(`${todo.due_date} ${todo.due_time || '23:59'}`.replace(/-/g, '/')) < new Date();
+            // 安全检查截止日期
+            let isOverdue = false;
+            if (todo.due_date) {
+                const dueDateTime = new Date(`${todo.due_date} ${todo.due_time || '23:59'}`.replace(/-/g, '/'));
+                if (!isNaN(dueDateTime.getTime()) && dueDateTime.getFullYear() > 1990) {
+                    isOverdue = dueDateTime < new Date();
+                }
+            }
             const countdown = computeCountdown(todo.due_date, todo.due_time);
             
             return `
@@ -2299,7 +4455,14 @@ async function loadRecentTodos() {
         console.error('Failed to load recent todos:', error);
         document.getElementById('recent-todos').innerHTML = `
             <div class="text-center py-4 text-red-500">
-                <i class="fas fa-exclamation-triangle mr-2"></i>加载失败
+                <i class="fas fa-exclamation-triangle text-xl mb-2"></i>
+                <p class="text-sm">加载失败</p>
+                <button onclick="loadRecentTodos()" class="mt-2 px-3 py-1 bg-blue-500 text-white text-xs rounded hover:bg-blue-600 transition-colors">
+                    重试
+                </button>
+                <button onclick="window.debugTodoCalendarSync()" class="ml-2 px-3 py-1 bg-purple-500 text-white text-xs rounded hover:bg-purple-600 transition-colors">
+                    调试
+                </button>
             </div>
         `;
     }
@@ -3261,14 +5424,32 @@ async function openCustomKanbanContent(kanbanName) {
 
 // 页面加载时初始化
 document.addEventListener('DOMContentLoaded', async function() {
+    console.log('页面加载完成，初始化应用...');
+    
     // 先检查登录状态
     const isLoggedIn = await checkLoginStatus();
     if (isLoggedIn) {
+        console.log('用户已登录，初始化组件...');
+        
         // 检查保密区密码状态
         await checkVaultPasswordStatus();
         
         updateKanbanStats();
+        
+                // 延迟初始化日历，确保DOM已完全加载
+        setTimeout(() => {
+            console.log('初始化日历显示...');
+            console.log('当前日历日期:', currentCalendarDate);
+            console.log('当前日历视图:', currentCalendarView);
+            
+            // 确保currentCalendarDate是今天
+            const today = new Date();
+            currentCalendarDate = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+            console.log('设置日历为今天:', currentCalendarDate);
+            
         updateCalendarDisplay();
+            initializeKanbanTimeUpdate();
+        }, 500);
         
         // 加载自定义看板数量
         loadCustomKanbanCount();
@@ -3277,5 +5458,62 @@ document.addEventListener('DOMContentLoaded', async function() {
         loadRecentTodos();
     }
 });
+
+// 添加一个定期刷新日历的机制（可选）
+setInterval(() => {
+    if (document.getElementById('calendar-content') && document.visibilityState === 'visible') {
+        console.log('定期刷新日历...');
+        updateCalendarDisplay();
+    }
+}, 300000); // 每5分钟刷新一次，避免过于频繁
+
+// 看板专用时间更新功能
+function initializeKanbanTimeUpdate() {
+    // 更新日历中的时间显示
+    function updateKanbanTime() {
+        const calendarTimeElement = document.getElementById('calendar-current-time');
+        
+        if (calendarTimeElement) {
+            const now = new Date();
+            const year = now.getFullYear();
+            const month = String(now.getMonth() + 1).padStart(2, '0');
+            const day = String(now.getDate()).padStart(2, '0');
+            const hour = String(now.getHours()).padStart(2, '0');
+            const minute = String(now.getMinutes()).padStart(2, '0');
+            const second = String(now.getSeconds()).padStart(2, '0');
+            
+            const formattedTime = `${year}年${month}月${day}日 ${hour}:${minute}:${second}`;
+            calendarTimeElement.textContent = formattedTime;
+        }
+        
+        // 更新待办事项面板中的倒计时
+        updateCountdowns();
+    }
+    
+    // 每秒更新一次
+    setInterval(updateKanbanTime, 1000);
+    
+    // 立即更新一次
+    updateKanbanTime();
+}
+
+// 为goToToday函数添加时间同步
+function goToToday() {
+    const now = new Date();
+    currentCalendarDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    updateCalendarDisplay();
+    
+    // 更新日历标题中的时间
+    const calendarTimeElement = document.getElementById('calendar-current-time');
+    if (calendarTimeElement) {
+        const formattedTime = now.getFullYear() + '年' + 
+                            String(now.getMonth() + 1).padStart(2, '0') + '月' + 
+                            String(now.getDate()).padStart(2, '0') + '日 ' +
+                            String(now.getHours()).padStart(2, '0') + ':' +
+                            String(now.getMinutes()).padStart(2, '0') + ':' +
+                            String(now.getSeconds()).padStart(2, '0');
+        calendarTimeElement.textContent = formattedTime;
+    }
+}
 </script>
 {% endblock %}

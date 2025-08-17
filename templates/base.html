@@ -137,6 +137,15 @@
                     {% if session.user_id %}
                     <span class="text-text-secondary hidden md:block">欢迎，{{ session.username }}</span>
                     
+                    <!-- 实时时间显示 -->
+                    <div class="hidden lg:flex items-center space-x-2 text-text-secondary text-sm">
+                        <i class="fas fa-clock text-primary"></i>
+                        <div class="flex flex-col">
+                            <span id="current-time" class="font-medium">{{ current_time.formatted_time }}</span>
+                            <span id="current-weekday" class="text-xs opacity-75">{{ current_time.weekday_cn }}</span>
+                        </div>
+                    </div>
+                    
                     <!-- 导航标签 -->
                     <div class="flex items-center space-x-1 bg-white/30 rounded-lg p-1">
                         <a href="/" class="nav-tab {% if request.endpoint == 'index' %}active{% endif %}" data-page="chat">
@@ -247,6 +256,60 @@
                 throw error;
             }
         }
+
+        // 实时时间更新功能
+        let serverTimeOffset = 0; // 服务器时间偏移量
+        
+        async function syncServerTime() {
+            try {
+                const response = await fetch('/api/time');
+                const timeData = await response.json();
+                const localTime = Date.now();
+                serverTimeOffset = (timeData.timestamp * 1000) - localTime;
+                console.log('服务器时间同步完成，偏移量:', serverTimeOffset, 'ms');
+            } catch (error) {
+                console.error('服务器时间同步失败:', error);
+                serverTimeOffset = 0;
+            }
+        }
+        
+        function updateCurrentTime() {
+            const currentTimeElement = document.getElementById('current-time');
+            const currentWeekdayElement = document.getElementById('current-weekday');
+            
+            if (currentTimeElement) {
+                const now = new Date(Date.now() + serverTimeOffset);
+                
+                // 格式化时间
+                const year = now.getFullYear();
+                const month = String(now.getMonth() + 1).padStart(2, '0');
+                const day = String(now.getDate()).padStart(2, '0');
+                const hour = String(now.getHours()).padStart(2, '0');
+                const minute = String(now.getMinutes()).padStart(2, '0');
+                const second = String(now.getSeconds()).padStart(2, '0');
+                
+                const formattedTime = `${year}年${month}月${day}日 ${hour}:${minute}:${second}`;
+                currentTimeElement.textContent = formattedTime;
+            }
+            
+            if (currentWeekdayElement) {
+                const now = new Date(Date.now() + serverTimeOffset);
+                const weekdays = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+                currentWeekdayElement.textContent = weekdays[now.getDay()];
+            }
+        }
+        
+        // 页面加载时同步服务器时间
+        document.addEventListener('DOMContentLoaded', async function() {
+            await syncServerTime();
+            updateCurrentTime();
+            
+            // 每秒更新时间
+            setInterval(updateCurrentTime, 1000);
+            
+            // 每5分钟重新同步服务器时间
+            setInterval(syncServerTime, 5 * 60 * 1000);
+        });
     </script>
 </body>
 </html>

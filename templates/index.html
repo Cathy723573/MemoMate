@@ -12,6 +12,10 @@
                     <div class="flex items-center space-x-3">
                         <div class="w-3 h-3 bg-green-400 rounded-full animate-pulse"></div>
                         <span class="text-text-secondary text-sm">AI助手在线</span>
+                        <div class="hidden md:flex items-center space-x-2 text-xs text-text-secondary">
+                            <i class="fas fa-clock"></i>
+                            <span id="chat-current-time">{{ current_time.formatted_time }}</span>
+                        </div>
                     </div>
                     <button onclick="clearChat()" class="text-text-secondary hover:text-text-primary transition-colors" title="清空对话">
                         <i class="fas fa-trash-alt"></i>
@@ -190,6 +194,18 @@ async function sendMessage() {
         // 更新统计数据
         updateStats();
         
+        // 如果分类为待办事项或日历，刷新日历显示
+        if (response.classification && 
+            (response.classification.category === 'todo' || response.classification.category === 'calendar')) {
+            // 延迟一秒后刷新日历，确保数据已保存
+            setTimeout(() => {
+                if (typeof window.refreshCalendar === 'function') {
+                    console.log('刷新日历显示...');
+                    window.refreshCalendar();
+                }
+            }, 1000);
+        }
+        
         showToast('消息已保存并分类');
         selectedQuickCategory = null;
     } catch (error) {
@@ -210,11 +226,21 @@ function addMessage(content, sender, isThinking = false) {
     const bubbleClass = sender === 'user' ? 'chat-bubble-user text-white' : 'chat-bubble-ai text-text-primary';
     const icon = sender === 'user' ? 'fas fa-user' : 'fas fa-robot';
     
+    // 格式化当前时间
+    const now = new Date();
+    const timeStr = now.toLocaleString('zh-CN', {
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+    });
+    
     messageDiv.innerHTML = `
         <div class="${bubbleClass} max-w-md px-4 py-3 rounded-2xl shadow-card">
             <div class="flex items-start space-x-2">
                 <i class="${icon} mt-1 ${sender === 'user' ? 'text-white/80' : 'text-primary'}"></i>
                 <div class="flex-1">
+                    ${!isThinking ? `<div class="text-xs ${sender === 'user' ? 'text-white/60' : 'text-text-secondary'} mb-1">${timeStr}</div>` : ''}
                     ${isThinking ? '<i class="fas fa-spinner fa-spin mr-2"></i>' : ''}
                     ${content}
                 </div>
@@ -603,6 +629,16 @@ async function confirmUpload() {
             showToast('文件上传并分类成功', 'success');
             closeFilePreview();
             updateStats();
+            
+            // 如果上传的文件中包含待办事项或日历内容，刷新日历
+            if (result.files && result.files.some(f => f.category === 'todo' || f.category === 'calendar')) {
+                setTimeout(() => {
+                    if (typeof window.refreshCalendar === 'function') {
+                        console.log('文件上传后刷新日历...');
+                        window.refreshCalendar();
+                    }
+                }, 1000);
+            }
         } else {
             document.getElementById(thinkingId).remove();
             addMessage('文件上传失败，请重试', 'ai');
@@ -1093,7 +1129,36 @@ async function saveInlineSelectedTags(contentId, tagSelectionId) {
     }
 }
 
+// 聊天界面时间更新功能
+function initializeChatTimeUpdate() {
+    function updateChatTime() {
+        const chatTimeElement = document.getElementById('chat-current-time');
+        
+        if (chatTimeElement) {
+            const now = new Date();
+            const year = now.getFullYear();
+            const month = String(now.getMonth() + 1).padStart(2, '0');
+            const day = String(now.getDate()).padStart(2, '0');
+            const hour = String(now.getHours()).padStart(2, '0');
+            const minute = String(now.getMinutes()).padStart(2, '0');
+            const second = String(now.getSeconds()).padStart(2, '0');
+            
+            const formattedTime = `${year}年${month}月${day}日 ${hour}:${minute}:${second}`;
+            chatTimeElement.textContent = formattedTime;
+        }
+    }
+    
+    // 每秒更新一次
+    setInterval(updateChatTime, 1000);
+    
+    // 立即更新一次
+    updateChatTime();
+}
+
 // 页面加载时初始化
-document.addEventListener('DOMContentLoaded', initializePage);
+document.addEventListener('DOMContentLoaded', function() {
+    initializePage();
+    initializeChatTimeUpdate();
+});
 </script>
 {% endblock %}

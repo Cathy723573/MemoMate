@@ -46,8 +46,15 @@
     <div class="max-w-md w-full mx-4">
         <!-- Logo 和标题 -->
         <div class="text-center mb-8">
-            <div class="bg-gradient-primary p-4 rounded-2xl inline-block mb-4 animate-float">
-                <i class="fas fa-brain text-white text-3xl"></i>
+            <div class="inline-block mb-4 animate-float">
+                <img src="{{ url_for('static', filename='logo.png') }}" 
+                     alt="记己人 MemoMate Logo" 
+                     class="w-20 h-20 mx-auto rounded-2xl shadow-lg"
+                     onerror="this.style.display='none'; this.nextElementSibling.style.display='block';">
+                <!-- 备用图标，当图片加载失败时显示 -->
+                <div class="bg-gradient-primary p-4 rounded-2xl inline-block animate-float" style="display: none;">
+                    <i class="fas fa-brain text-white text-3xl"></i>
+                </div>
             </div>
             <h1 class="text-3xl font-bold gradient-text mb-2">记己人 MemoMate</h1>
             <p class="text-gray-600">智能信息管理助手</p>
