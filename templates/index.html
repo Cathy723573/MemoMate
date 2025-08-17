@@ -1,12 +1,12 @@
 {% extends "base.html" %}
 
 {% block content %}
-<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-9 pb-2">
 
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <!-- AI 对话区域 -->
         <div class="lg:col-span-2">
-            <div class="bg-white/80 backdrop-blur-sm rounded-2xl shadow-soft p-6 h-[600px] flex flex-col">
+            <div class="bg-white/80 backdrop-blur-sm rounded-2xl shadow-soft p-6 h-[84vh] flex flex-col">
                 <!-- 对话操作栏 -->
                 <div class="flex items-center justify-between mb-6">
                     <div class="flex items-center space-x-3">
@@ -68,7 +68,7 @@
         </div>
         
         <!-- 侧边栏 - 快速操作和统计 -->
-        <div class="space-y-6">
+        <div class="space-y-4 h-[84vh] flex flex-col">
             <!-- 快速操作卡片 -->
             <div class="bg-white/80 backdrop-blur-sm rounded-2xl shadow-soft p-6">
                 <h3 class="text-lg font-semibold text-text-primary mb-4 flex items-center">
@@ -95,24 +95,52 @@
                 </div>
             </div>
             
-            <!-- 数据统计卡片 -->
-            <div class="bg-white/80 backdrop-blur-sm rounded-2xl shadow-soft p-6">
+            <!-- 历史记录查询卡片 -->
+            <div class="bg-white/80 backdrop-blur-sm rounded-2xl shadow-soft p-6 flex-1 flex flex-col overflow-hidden">
                 <h3 class="text-lg font-semibold text-text-primary mb-4 flex items-center">
-                    <i class="fas fa-chart-pie mr-2 text-accent"></i>
-                    数据统计
+                    <i class="fas fa-history mr-2 text-accent"></i>
+                    历史记录查询
                 </h3>
-                <div id="stats-content" class="space-y-3">
-                    <div class="flex justify-between items-center p-3 bg-gradient-card rounded-lg">
-                        <span class="text-text-secondary">总条目</span>
-                        <span class="font-semibold text-primary">0</span>
+                
+                <!-- 直接显示日历 -->
+                <div class="calendar-widget flex-shrink-0">
+                    <!-- 月份导航 -->
+                    <div class="calendar-header flex items-center justify-between mb-3">
+                        <button onclick="previousMonth()" class="p-2 hover:bg-gray-100 rounded-lg transition-colors">
+                            <i class="fas fa-chevron-left text-gray-600"></i>
+                        </button>
+                        <h4 class="text-lg font-semibold text-gray-800" id="calendar-month-year">2025年8月</h4>
+                        <button onclick="nextMonth()" class="p-2 hover:bg-gray-100 rounded-lg transition-colors">
+                            <i class="fas fa-chevron-right text-gray-600"></i>
+                        </button>
                     </div>
-                    <div class="flex justify-between items-center p-3 bg-gradient-card rounded-lg">
-                        <span class="text-text-secondary">待办事项</span>
-                        <span class="font-semibold text-blue-500">0</span>
+                    
+                    <!-- 星期标题 -->
+                    <div class="calendar-weekdays grid grid-cols-7 gap-1 mb-1">
+                        <div class="text-center text-xs font-medium text-gray-500 py-1">日</div>
+                        <div class="text-center text-xs font-medium text-gray-500 py-1">一</div>
+                        <div class="text-center text-xs font-medium text-gray-500 py-1">二</div>
+                        <div class="text-center text-xs font-medium text-gray-500 py-1">三</div>
+                        <div class="text-center text-xs font-medium text-gray-500 py-1">四</div>
+                        <div class="text-center text-xs font-medium text-gray-500 py-1">五</div>
+                        <div class="text-center text-xs font-medium text-gray-500 py-1">六</div>
                     </div>
-                    <div class="flex justify-between items-center p-3 bg-gradient-card rounded-lg">
-                        <span class="text-text-secondary">灵感笔记</span>
-                        <span class="font-semibold text-yellow-500">0</span>
+                    
+                    <!-- 日历日期 -->
+                    <div class="calendar-days grid grid-cols-7 gap-1" id="calendar-days">
+                        <!-- 动态生成日期 -->
+                    </div>
+                </div>
+                
+
+                
+                <!-- 查询状态显示 -->
+                <div id="query-status" class="mt-4 hidden">
+                    <div class="p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                        <div class="flex items-center">
+                            <i class="fas fa-info-circle text-blue-500 mr-2"></i>
+                            <span class="text-sm text-blue-700" id="query-status-text"></span>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -139,6 +167,166 @@
     </div>
 </div>
 
+<style>
+
+    
+    /* 日历组件样式优化 */
+    .calendar-widget {
+        background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+        border-radius: 12px;
+        padding: 12px;
+        border: 1px solid #e2e8f0;
+    }
+    
+    .calendar-header h4 {
+        margin: 0;
+        font-weight: 600;
+    }
+    
+    /* 日历日期样式 */
+    .calendar-day {
+        width: 32px;
+        height: 32px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 6px;
+        font-size: 12px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: all 0.2s ease;
+        position: relative;
+    }
+    
+    .calendar-day:hover {
+        background-color: #e0e7ff;
+        color: #3730a3;
+    }
+    
+    .calendar-day.today {
+        background-color: #3b82f6;
+        color: white;
+        font-weight: 600;
+    }
+    
+    .calendar-day.selected {
+        background-color: #1d4ed8;
+        color: white;
+        font-weight: 600;
+        box-shadow: 0 0 0 2px #93c5fd;
+    }
+    
+    .calendar-day.other-month {
+        color: #9ca3af;
+        cursor: default;
+    }
+    
+    .calendar-day.other-month:hover {
+        background-color: transparent;
+        color: #9ca3af;
+    }
+    
+    .calendar-day.disabled {
+        color: #d1d5db;
+        cursor: not-allowed;
+    }
+    
+    .calendar-day.disabled:hover {
+        background-color: transparent;
+        color: #d1d5db;
+    }
+    
+    /* 日历导航按钮 */
+    .calendar-header button {
+        width: 32px;
+        height: 32px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border: none;
+        background: none;
+        cursor: pointer;
+        border-radius: 6px;
+        transition: all 0.2s ease;
+    }
+    
+    .calendar-header button:hover {
+        background-color: #f3f4f6;
+    }
+    
+    /* 星期标题样式 */
+    .calendar-weekdays div {
+        font-weight: 600;
+        color: #6b7280;
+    }
+    
+    /* 选中日期显示样式 */
+    #selected-date-display,
+    #date-range-display {
+        animation: fadeInUp 0.3s ease-out;
+    }
+    
+    @keyframes fadeInUp {
+        from {
+            opacity: 0;
+            transform: translateY(10px);
+        }
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
+    
+    /* 查询状态动画 */
+    #query-status {
+        animation: slideDown 0.3s ease-out;
+    }
+    
+    @keyframes slideDown {
+        from {
+            opacity: 0;
+            transform: translateY(-10px);
+        }
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
+    
+    /* 历史消息样式 */
+    .history-message {
+        border-left: 3px solid #3b82f6;
+        background-color: #f8fafc;
+        padding-left: 1rem;
+        margin-bottom: 0.5rem;
+    }
+    
+    .history-message .message-meta {
+        font-size: 0.75rem;
+        color: #6b7280;
+        margin-bottom: 0.25rem;
+    }
+    
+    /* 查询结果分隔线 */
+    .query-separator {
+        border-top: 2px dashed #e5e7eb;
+        margin: 1rem 0;
+        position: relative;
+    }
+    
+    .query-separator::after {
+        content: '历史查询结果';
+        position: absolute;
+        top: -0.5rem;
+        left: 50%;
+        transform: translateX(-50%);
+        background: white;
+        padding: 0 1rem;
+        color: #6b7280;
+        font-size: 0.75rem;
+    }
+</style>
+
 <script>
 let currentFiles = [];
 let selectedQuickCategory = null;
@@ -147,6 +335,28 @@ let isLoading = false;
 let hasMoreHistory = true;
 let scrollTimeout = null;
 const MESSAGES_PER_PAGE = 20;
+
+// 滚动对话框到底部的辅助函数
+function scrollChatToBottom(smooth = true) {
+    const chatHistory = document.getElementById('chat-history');
+    if (chatHistory) {
+        try {
+            if (smooth) {
+                chatHistory.scrollTo({
+                    top: chatHistory.scrollHeight,
+                    behavior: 'smooth'
+                });
+            } else {
+                chatHistory.scrollTop = chatHistory.scrollHeight;
+            }
+            // 滚动完成
+        } catch (error) {
+            console.error('滚动失败:', error);
+            // 备用方案
+            chatHistory.scrollTop = chatHistory.scrollHeight;
+        }
+    }
+}
 
 // 发送消息
 async function sendMessage() {
@@ -159,7 +369,12 @@ async function sendMessage() {
     input.value = '';
     
     // 添加用户消息到聊天历史
-    addMessage(message, 'user');
+    const userMessageId = addMessage(message, 'user');
+    
+    // 确保用户消息完全显示
+    setTimeout(() => {
+        scrollChatToBottom(true);
+    }, 50);
     
     // 显示AI思考状态
     const thinkingId = addMessage('正在思考...', 'ai', true);
@@ -182,13 +397,34 @@ async function sendMessage() {
         });
         
         // 移除思考状态，添加AI回复
-        document.getElementById(thinkingId).remove();
-        addMessage(response.response, 'ai');
+        const thinkingElement = document.getElementById(thinkingId);
+        if (thinkingElement) {
+            thinkingElement.remove();
+        }
+        const aiMessageId = addMessage(response.response, 'ai');
         
-        // 始终显示标签选择界面，不管AI是否建议了标签
-        const suggestedTags = (response.classification && response.classification.tags) ? response.classification.tags : [];
-        if (typeof showInlineTagSelection === 'function') {
-            showInlineTagSelection(suggestedTags, response.content_id, response.response);
+        // 标签选择界面已移除，改为在AI回复下方显示标签
+        const classification = response.classification || {};
+        const category = classification.category || 'todo';
+        if (typeof showAIResponseTags === 'function') {
+            // 等待标签完全渲染后再滚动
+            showAIResponseTags(category, response.content_id, response.response).then(() => {
+                // 标签渲染完成后滚动到底部
+                setTimeout(() => {
+                    scrollChatToBottom(true);
+                }, 100);
+            }).catch((error) => {
+                console.error('标签渲染失败:', error);
+                // 即使标签渲染失败也要滚动
+                setTimeout(() => {
+                    scrollChatToBottom(true);
+                }, 100);
+            });
+        } else {
+            // 如果没有标签功能，直接滚动
+            setTimeout(() => {
+                scrollChatToBottom(true);
+            }, 100);
         }
         
         // 更新统计数据
@@ -209,21 +445,28 @@ async function sendMessage() {
         showToast('消息已保存并分类');
         selectedQuickCategory = null;
     } catch (error) {
-        document.getElementById(thinkingId).remove();
-        addMessage('抱歉，处理消息时出现错误', 'ai');
+        const thinkingElement = document.getElementById(thinkingId);
+        if (thinkingElement) {
+            thinkingElement.remove();
+        }
+        const errorMessageId = addMessage('抱歉，处理消息时出现错误', 'ai');
+        
+        // 确保错误消息也能完全显示
+        setTimeout(() => {
+            scrollChatToBottom(true);
+        }, 100);
     }
 }
 
 // 添加消息到聊天历史
 function addMessage(content, sender, isThinking = false) {
     const chatHistory = document.getElementById('chat-history');
-    const messageId = 'msg-' + Date.now();
+    const messageId = 'msg-' + Date.now() + '-' + Math.random().toString(36).substr(2, 9);
     
     const messageDiv = document.createElement('div');
     messageDiv.id = messageId;
-    messageDiv.className = `flex ${sender === 'user' ? 'justify-end' : 'justify-start'}`;
     
-    const bubbleClass = sender === 'user' ? 'chat-bubble-user text-white' : 'chat-bubble-ai text-text-primary';
+    const bubbleClass = sender === 'user' ? 'chat-bubble-user text-white' : 'chat-bubble-ai text-text-primary text-sm';
     const icon = sender === 'user' ? 'fas fa-user' : 'fas fa-robot';
     
     // 格式化当前时间
@@ -235,21 +478,44 @@ function addMessage(content, sender, isThinking = false) {
         minute: '2-digit'
     });
     
+    if (sender === 'ai') {
+        // AI消息使用容器结构，标签区域直接嵌入到对话框内部
+        messageDiv.className = 'ai-message-container flex justify-start';
     messageDiv.innerHTML = `
-        <div class="${bubbleClass} max-w-md px-4 py-3 rounded-2xl shadow-card">
+            <div class="${bubbleClass} max-w-lg px-4 py-3 rounded-2xl shadow-card">
             <div class="flex items-start space-x-2">
-                <i class="${icon} mt-1 ${sender === 'user' ? 'text-white/80' : 'text-primary'}"></i>
+                    <i class="${icon} mt-1 text-primary"></i>
                 <div class="flex-1">
-                    ${!isThinking ? `<div class="text-xs ${sender === 'user' ? 'text-white/60' : 'text-text-secondary'} mb-1">${timeStr}</div>` : ''}
+                        ${!isThinking ? `<div class="text-xs text-text-secondary mb-1">${timeStr}</div>` : ''}
                     ${isThinking ? '<i class="fas fa-spinner fa-spin mr-2"></i>' : ''}
+                        <div class="mb-2">${content}</div>
+                        ${!isThinking ? `<div id="tags-container-${messageId}" class="tags-container mt-3 pt-3 border-t border-gray-200"></div>` : ''}
+                    </div>
+                </div>
+            </div>
+        `;
+    } else {
+        // 用户消息保持原有结构
+        messageDiv.className = 'flex justify-end';
+        messageDiv.innerHTML = `
+            <div class="${bubbleClass} max-w-md px-4 py-3 rounded-2xl shadow-card">
+                <div class="flex items-start space-x-2">
+                    <i class="${icon} mt-1 text-white/80"></i>
+                    <div class="flex-1">
+                        <div class="text-xs text-white/60 mb-1">${timeStr}</div>
                     ${content}
                 </div>
             </div>
         </div>
     `;
+    }
     
     chatHistory.appendChild(messageDiv);
-    chatHistory.scrollTop = chatHistory.scrollHeight;
+    
+    // 确保消息完全显示 - 使用更稳定的滚动方式
+    setTimeout(() => {
+        scrollChatToBottom(true);
+    }, 50);
     
     return messageId;
 }
@@ -381,7 +647,7 @@ function createHistoryMessage(content, sender, timestamp) {
     const messageDiv = document.createElement('div');
     messageDiv.className = `flex ${sender === 'user' ? 'justify-end' : 'justify-start'}`;
     
-    const bubbleClass = sender === 'user' ? 'chat-bubble-user text-white' : 'chat-bubble-ai text-text-primary';
+    const bubbleClass = sender === 'user' ? 'chat-bubble-user text-white' : 'chat-bubble-ai text-text-primary text-sm';
     const icon = sender === 'user' ? 'fas fa-user' : 'fas fa-robot';
     
     // 格式化时间
@@ -607,7 +873,10 @@ async function confirmUpload() {
             const result = await response.json();
             
             // 移除思考状态
-            document.getElementById(thinkingId).remove();
+            const thinkingElement = document.getElementById(thinkingId);
+            if (thinkingElement) {
+                thinkingElement.remove();
+            }
             
             // AI回复：分类结果
             let aiResponse = `✅ 已将 ${fileCount} 个${fileType}分类保存\n`;
@@ -621,7 +890,12 @@ async function confirmUpload() {
                 }
             }
             
-            addMessage(aiResponse, 'ai');
+            const aiMessageId = addMessage(aiResponse, 'ai');
+            
+            // 确保AI回复完全显示
+            setTimeout(() => {
+                scrollChatToBottom(true);
+            }, 150);
             
             // 保存对话历史到数据库
             await saveConversationToHistory(userMessage, aiResponse);
@@ -640,13 +914,29 @@ async function confirmUpload() {
                 }, 1000);
             }
         } else {
-            document.getElementById(thinkingId).remove();
+            const thinkingElement = document.getElementById(thinkingId);
+            if (thinkingElement) {
+                thinkingElement.remove();
+            }
             addMessage('文件上传失败，请重试', 'ai');
+            
+            // 确保错误消息也能完全显示
+            setTimeout(() => {
+                scrollChatToBottom(true);
+            }, 100);
         }
     } catch (error) {
-        document.getElementById(thinkingId).remove();
+        const thinkingElement = document.getElementById(thinkingId);
+        if (thinkingElement) {
+            thinkingElement.remove();
+        }
         addMessage('文件上传失败，请重试', 'ai');
         showToast('文件上传失败', 'error');
+        
+        // 确保错误消息也能完全显示
+        setTimeout(() => {
+            scrollChatToBottom(true);
+        }, 100);
     }
 }
 
@@ -704,7 +994,9 @@ async function initializePage() {
                 });
                 
                 // 滚动到底部显示最新消息
-                chatHistory.scrollTop = chatHistory.scrollHeight;
+                setTimeout(() => {
+                    scrollChatToBottom(false); // 初始加载时不使用平滑滚动
+                }, 100);
                 
                 // 判断是否还有更多历史记录
                 if (historyResponse.conversations.length === historyLimit) {
@@ -733,73 +1025,7 @@ async function initializePage() {
     }
 }
 
-// 显示内联标签选择界面
-function showInlineTagSelection(suggestedTags, contentId, aiResponse) {
-    const tagSelectionId = 'tag-selection-' + Date.now();
-    
-    const tagSelectionHTML = `
-        <div id="${tagSelectionId}" class="chat-bubble-ai rounded-2xl p-4 max-w-2xl ml-2 mb-4 border border-gray-200">
-            <div class="flex items-center mb-3">
-                <i class="fas fa-tags text-blue-500 mr-2"></i>
-                <span class="font-medium text-text-primary">请为这条消息选择标签</span>
-            </div>
-            
-            <div class="mb-4">
-                <div class="text-sm text-text-secondary mb-2">AI建议标签</div>
-                <div id="${tagSelectionId}-suggested" class="flex flex-wrap gap-2 mb-3">
-                    ${suggestedTags.length > 0 ? 
-                        suggestedTags.map(tag => `
-                            <button onclick="toggleInlineTag('${tag}', '${tagSelectionId}')" 
-                                    class="inline-tag-suggestion px-3 py-1 bg-blue-100 text-blue-800 rounded-full text-sm hover:bg-blue-200 transition-colors border border-blue-200">
-                                ${tag}
-                            </button>
-                        `).join('') : 
-                        '<span class="text-sm text-text-secondary">AI未建议标签，您可以添加自定义标签</span>'
-                    }
-                </div>
-            </div>
-            
-            <div class="mb-4">
-                <div class="text-sm text-text-secondary mb-2">已选标签</div>
-                <div id="${tagSelectionId}-selected" class="flex flex-wrap gap-2 min-h-[32px] p-2 border border-border-light rounded-lg bg-gray-50">
-                    <span class="text-sm text-gray-400">点击上方标签或输入自定义标签</span>
-                </div>
-            </div>
-            
-            <div class="mb-4">
-                <div class="text-sm text-text-secondary mb-2">自定义标签</div>
-                <input type="text" id="${tagSelectionId}-custom" placeholder="输入自定义标签，按回车添加" 
-                       class="w-full px-3 py-2 border border-border-light rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all text-sm"
-                       onkeypress="handleInlineCustomTagEnter(event, '${tagSelectionId}')">
-            </div>
-            
-            <div class="flex justify-end space-x-3">
-                <button onclick="skipInlineTagSelection('${tagSelectionId}')" 
-                        class="px-4 py-2 text-text-secondary hover:text-text-primary border border-gray-300 hover:border-gray-400 rounded-lg transition-colors text-sm">
-                    跳过
-                </button>
-                <button onclick="saveInlineSelectedTags(${contentId}, '${tagSelectionId}')" 
-                        class="px-6 py-2 bg-gradient-primary text-white rounded-lg hover:shadow-hover transition-all text-sm">
-                    <i class="fas fa-check mr-2"></i>确认标签
-                </button>
-            </div>
-        </div>
-    `;
-    
-    // 将标签选择界面添加到聊天区域
-    const chatContainer = document.getElementById('chat-history');
-    if (chatContainer) {
-        chatContainer.insertAdjacentHTML('beforeend', tagSelectionHTML);
-    }
-    
-    // 滚动到底部
-    if (chatContainer) {
-        chatContainer.scrollTop = chatContainer.scrollHeight;
-    }
-    
-    // 初始化标签集合
-    window[`selectedTags_${tagSelectionId}`] = new Set();
-}
+// 原有的内联标签选择界面已删除，改为新的标签显示系统
 
 // 显示标签选择界面（模态框版本，保留作为备用）
 function showTagSelectionUI(suggestedTags, contentId) {
@@ -1011,78 +1237,119 @@ async function saveConversationToHistory(userMessage, aiResponse) {
     }
 }
 
-// 内联标签选择相关函数
-function toggleInlineTag(tag, tagSelectionId) {
-    const selectedTagsSet = window[`selectedTags_${tagSelectionId}`];
-    const selectedContainer = document.getElementById(`${tagSelectionId}-selected`);
+// 新的标签显示系统
+// 在AI回复下方显示标签
+async function showAIResponseTags(category, contentId, aiResponse) {
+    // 获取最新的AI消息ID
+    const aiMessages = document.querySelectorAll('.ai-message-container');
+    const latestAiMessage = aiMessages[aiMessages.length - 1];
+    if (!latestAiMessage) return;
     
-    if (selectedTagsSet.has(tag)) {
-        // 移除标签
-        selectedTagsSet.delete(tag);
-    } else {
-        // 添加标签
-        selectedTagsSet.add(tag);
-    }
+    const messageId = latestAiMessage.id;
+    const tagsContainer = document.getElementById(`tags-container-${messageId}`);
+    if (!tagsContainer) return;
     
-    // 更新显示
-    updateInlineSelectedTagsDisplay(tagSelectionId);
-}
-
-function updateInlineSelectedTagsDisplay(tagSelectionId) {
-    const selectedTagsSet = window[`selectedTags_${tagSelectionId}`];
-    const selectedContainer = document.getElementById(`${tagSelectionId}-selected`);
-    
-    if (selectedTagsSet.size === 0) {
-        selectedContainer.innerHTML = '<span class="text-sm text-gray-400">点击上方标签或输入自定义标签</span>';
-    } else {
-        selectedContainer.innerHTML = Array.from(selectedTagsSet).map(tag => `
-            <span class="inline-flex items-center px-3 py-1 bg-green-100 text-green-800 rounded-full text-sm">
+    try {
+        // 获取对应分类的子标签
+        const response = await fetch(`/api/categories/${category}/subcategories`);
+        const subcategories = response.ok ? await response.json() : [];
+        
+        // 默认标签（包含"默认"和分类对应的子标签）
+        const defaultTags = ['默认', ...subcategories];
+        
+        // 创建标签显示区域（嵌入到对话框内部的简洁样式）
+        const tagsHTML = `
+            <div class="bg-gray-50/50 rounded-lg p-2">
+                <div class="flex items-center justify-between mb-2">
+                    <div class="flex items-center space-x-2">
+                        <i class="fas fa-tags text-blue-500 text-sm"></i>
+                        <span class="text-sm font-medium text-gray-700">标签</span>
+                    </div>
+                    <button onclick="addNewCategoryInChat('${messageId}', '${category}', '${contentId}')" 
+                            class="text-xs text-blue-600 hover:text-blue-800 px-2 py-1 rounded border border-blue-300 hover:border-blue-400 transition-colors">
+                        + 新分类
+                    </button>
+                </div>
+                
+                <div class="flex flex-wrap gap-1.5" id="tags-display-${messageId}">
+                    ${defaultTags.map((tag, index) => `
+                        <button onclick="selectTag('${messageId}', '${tag}', '${contentId}')" 
+                                class="tag-button ${index === 0 ? 'selected' : ''} px-2.5 py-1 rounded-full text-xs border transition-colors ${index === 0 ? 'bg-blue-500 text-white border-blue-500' : 'bg-white text-gray-600 border-gray-300 hover:border-blue-400'}"
+                                data-tag="${tag}">
                 ${tag}
-                <button onclick="removeInlineTag('${tag}', '${tagSelectionId}')" class="ml-2 text-green-600 hover:text-green-800">
-                    <i class="fas fa-times text-xs"></i>
                 </button>
-            </span>
-        `).join('');
+                    `).join('')}
+                </div>
+                
+                <!-- 新分类输入框（初始隐藏） -->
+                <div id="new-category-input-${messageId}" class="mt-2 hidden">
+                    <div class="flex space-x-2">
+                        <input type="text" placeholder="输入新分类名称" 
+                               class="flex-1 px-2 py-1 border border-gray-300 rounded text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                               id="new-category-name-${messageId}"
+                               onkeypress="handleNewCategoryEnter(event, '${messageId}', '${category}', '${contentId}')">
+                        <button onclick="saveNewCategory('${messageId}', '${category}', '${contentId}')" 
+                                class="px-3 py-1 bg-blue-500 text-white text-xs rounded hover:bg-blue-600 transition-colors">
+                            确认
+                        </button>
+                        <button onclick="cancelNewCategory('${messageId}')" 
+                                class="px-3 py-1 border border-gray-300 text-gray-700 text-xs rounded hover:border-gray-400 transition-colors">
+                            取消
+                        </button>
+                    </div>
+                </div>
+            </div>
+        `;
+        
+        tagsContainer.innerHTML = tagsHTML;
+        
+        // 默认选中"默认"标签并保存
+        await saveSelectedTag(contentId, '默认', category);
+        
+        // 标签渲染完成后，确保滚动到底部显示完整内容
+        setTimeout(() => {
+            scrollChatToBottom(true);
+            console.log('标签渲染完成，滚动到底部');
+        }, 50);
+        
+    } catch (error) {
+        console.error('加载标签失败:', error);
+        tagsContainer.innerHTML = `
+            <div class="bg-red-50 rounded-lg p-3 border border-red-200">
+                <div class="text-sm text-red-600">加载标签失败</div>
+            </div>
+        `;
+        
+        // 即使标签加载失败也要滚动
+        setTimeout(() => {
+            scrollChatToBottom(true);
+            console.log('标签加载失败，仍然滚动到底部');
+        }, 50);
     }
 }
 
-function removeInlineTag(tag, tagSelectionId) {
-    const selectedTagsSet = window[`selectedTags_${tagSelectionId}`];
-    selectedTagsSet.delete(tag);
-    updateInlineSelectedTagsDisplay(tagSelectionId);
-}
-
-function handleInlineCustomTagEnter(event, tagSelectionId) {
-    if (event.key === 'Enter') {
-        event.preventDefault();
-        addInlineCustomTag(tagSelectionId);
-    }
-}
-
-function addInlineCustomTag(tagSelectionId) {
-    const input = document.getElementById(`${tagSelectionId}-custom`);
-    const tag = input.value.trim();
+// 选择标签
+async function selectTag(messageId, tag, contentId) {
+    // 更新UI显示
+    const tagsDisplay = document.getElementById(`tags-display-${messageId}`);
+    const tagButtons = tagsDisplay.querySelectorAll('.tag-button');
     
-    if (tag) {
-        const selectedTagsSet = window[`selectedTags_${tagSelectionId}`];
-        selectedTagsSet.add(tag);
-        updateInlineSelectedTagsDisplay(tagSelectionId);
-        input.value = '';
-    }
-}
-
-function skipInlineTagSelection(tagSelectionId) {
-    // 移除标签选择界面
-    const tagSelectionElement = document.getElementById(tagSelectionId);
-    if (tagSelectionElement) {
-        tagSelectionElement.remove();
-    }
-}
-
-async function saveInlineSelectedTags(contentId, tagSelectionId) {
-    const selectedTagsSet = window[`selectedTags_${tagSelectionId}`];
-    const tags = Array.from(selectedTagsSet);
+    tagButtons.forEach(button => {
+        if (button.dataset.tag === tag) {
+            button.classList.add('selected', 'bg-blue-500', 'text-white', 'border-blue-500');
+            button.classList.remove('bg-white', 'text-gray-600', 'border-gray-300');
+        } else {
+            button.classList.remove('selected', 'bg-blue-500', 'text-white', 'border-blue-500');
+            button.classList.add('bg-white', 'text-gray-600', 'border-gray-300');
+        }
+    });
     
+    // 保存选中的标签
+    await saveSelectedTag(contentId, tag);
+}
+
+// 保存选中的标签
+async function saveSelectedTag(contentId, tag, category = null) {
     try {
         const response = await fetch('/api/content/update-tags', {
             method: 'POST',
@@ -1091,42 +1358,93 @@ async function saveInlineSelectedTags(contentId, tagSelectionId) {
             },
             body: JSON.stringify({
                 content_id: contentId,
-                tags: tags
+                tags: [tag],
+                category: category
+            }),
+        });
+        
+        if (!response.ok) {
+            console.error('保存标签失败');
+        }
+    } catch (error) {
+        console.error('保存标签失败:', error);
+    }
+}
+
+// 添加新分类按钮点击
+function addNewCategoryInChat(messageId, category, contentId) {
+    const inputContainer = document.getElementById(`new-category-input-${messageId}`);
+    const input = document.getElementById(`new-category-name-${messageId}`);
+    
+    inputContainer.classList.remove('hidden');
+    input.focus();
+}
+
+// 处理新分类输入框回车
+function handleNewCategoryEnter(event, messageId, category, contentId) {
+    if (event.key === 'Enter') {
+        event.preventDefault();
+        saveNewCategory(messageId, category, contentId);
+    }
+}
+
+// 保存新分类
+async function saveNewCategory(messageId, category, contentId) {
+    const input = document.getElementById(`new-category-name-${messageId}`);
+    const newCategoryName = input.value.trim();
+    
+    if (!newCategoryName) {
+        showToast('请输入分类名称', 'warning');
+        return;
+    }
+    
+    try {
+        // 添加新的子分类
+        const response = await fetch('/api/categories/subcategories', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                category: category,
+                subcategory: newCategoryName
             }),
         });
         
         if (response.ok) {
-            // 移除标签选择界面
-            const tagSelectionElement = document.getElementById(tagSelectionId);
-            if (tagSelectionElement) {
-                tagSelectionElement.remove();
-            }
+            // 添加新标签到显示区域
+            const tagsDisplay = document.getElementById(`tags-display-${messageId}`);
+            const newTagButton = document.createElement('button');
+            newTagButton.onclick = () => selectTag(messageId, newCategoryName, contentId);
+            newTagButton.className = 'tag-button bg-white text-gray-600 border-gray-300 hover:border-blue-400 px-2.5 py-1 rounded-full text-xs border transition-colors';
+            newTagButton.dataset.tag = newCategoryName;
+            newTagButton.textContent = newCategoryName;
             
-            // 显示确认消息
-            if (tags.length > 0) {
-                const confirmationHTML = `
-                    <div class="chat-bubble-ai rounded-2xl p-3 max-w-2xl ml-2 mb-4 bg-green-50 border border-green-200">
-                        <div class="flex items-center text-green-800">
-                            <i class="fas fa-check-circle mr-2"></i>
-                            <span class="text-sm">已保存标签：${tags.map(tag => `#${tag}`).join(' ')}</span>
-                        </div>
-                    </div>
-                `;
-                const chatContainer = document.getElementById('chat-history');
-                if (chatContainer) {
-                    chatContainer.insertAdjacentHTML('beforeend', confirmationHTML);
-                    chatContainer.scrollTop = chatContainer.scrollHeight;
-                }
-            }
+            tagsDisplay.appendChild(newTagButton);
             
-            showToast('标签已保存');
+            // 自动选择新添加的标签
+            await selectTag(messageId, newCategoryName, contentId);
+            
+            // 隐藏输入框
+            cancelNewCategory(messageId);
+            
+            showToast('新分类已添加', 'success');
         } else {
-            showToast('保存标签失败', 'error');
+            showToast('添加分类失败', 'error');
         }
     } catch (error) {
-        console.error('保存标签失败:', error);
-        showToast('保存标签失败', 'error');
+        console.error('添加新分类失败:', error);
+        showToast('添加分类失败', 'error');
     }
+}
+
+// 取消新分类输入
+function cancelNewCategory(messageId) {
+    const inputContainer = document.getElementById(`new-category-input-${messageId}`);
+    const input = document.getElementById(`new-category-name-${messageId}`);
+    
+    inputContainer.classList.add('hidden');
+    input.value = '';
 }
 
 // 聊天界面时间更新功能
@@ -1155,10 +1473,308 @@ function initializeChatTimeUpdate() {
     updateChatTime();
 }
 
+// 历史记录查询功能 - 日历组件
+let currentCalendarDate = new Date();
+let selectedCalendarDate = null;
+
+function resetHistoryQuery() {
+    // 清除选中的日期
+    selectedCalendarDate = null;
+    
+    // 重新渲染日历，移除选中状态
+    renderCalendar();
+    
+    // 清除查询状态
+    hideQueryStatus();
+    
+    // 如果有历史查询结果，清除它们
+    clearHistoryResults();
+}
+
+
+
+// 日历渲染功能
+function renderCalendar() {
+    const year = currentCalendarDate.getFullYear();
+    const month = currentCalendarDate.getMonth();
+    
+    // 更新月份标题
+    const monthYearElement = document.getElementById('calendar-month-year');
+    monthYearElement.textContent = `${year}年${month + 1}月`;
+    
+    // 获取本月第一天和最后一天
+    const firstDay = new Date(year, month, 1);
+    const lastDay = new Date(year, month + 1, 0);
+    
+    // 获取本月第一天是星期几（0=周日）
+    const startDayOfWeek = firstDay.getDay();
+    
+    // 获取上个月的天数，用于填充前面的空白
+    const prevMonth = new Date(year, month, 0);
+    const prevMonthDays = prevMonth.getDate();
+    
+    // 获取日历容器
+    const calendarDays = document.getElementById('calendar-days');
+    calendarDays.innerHTML = '';
+    
+    // 获取今天的日期
+    const today = new Date();
+    const todayStr = today.toDateString();
+    
+    // 生成日历格子
+    const totalCells = 42; // 6周 × 7天
+    
+    for (let i = 0; i < totalCells; i++) {
+        const dayElement = document.createElement('div');
+        dayElement.className = 'calendar-day';
+        
+        let dayDate;
+        let dayNumber;
+        
+        if (i < startDayOfWeek) {
+            // 上个月的日期
+            dayNumber = prevMonthDays - startDayOfWeek + i + 1;
+            dayDate = new Date(year, month - 1, dayNumber);
+            dayElement.classList.add('other-month');
+        } else if (i < startDayOfWeek + lastDay.getDate()) {
+            // 本月的日期
+            dayNumber = i - startDayOfWeek + 1;
+            dayDate = new Date(year, month, dayNumber);
+            
+            // 检查是否是今天
+            if (dayDate.toDateString() === todayStr) {
+                dayElement.classList.add('today');
+            }
+            
+            // 检查是否是选中的日期
+            if (selectedCalendarDate && dayDate.toDateString() === selectedCalendarDate.toDateString()) {
+                dayElement.classList.add('selected');
+            }
+            
+            // 禁用未来的日期
+            if (dayDate > today) {
+                dayElement.classList.add('disabled');
+            }
+        } else {
+            // 下个月的日期
+            dayNumber = i - startDayOfWeek - lastDay.getDate() + 1;
+            dayDate = new Date(year, month + 1, dayNumber);
+            dayElement.classList.add('other-month');
+        }
+        
+        dayElement.textContent = dayNumber;
+        
+        // 添加点击事件（只对本月且不是未来日期的天数）
+        if (!dayElement.classList.contains('other-month') && !dayElement.classList.contains('disabled')) {
+            dayElement.addEventListener('click', function() {
+                selectCalendarDate(dayDate);
+            });
+        }
+        
+        calendarDays.appendChild(dayElement);
+    }
+}
+
+// 选择日历日期
+function selectCalendarDate(date) {
+    // 如果点击的是已选中的日期，则取消选中
+    if (selectedCalendarDate && selectedCalendarDate.toDateString() === date.toDateString()) {
+        selectedCalendarDate = null;
+        renderCalendar(); // 重新渲染以移除选中状态
+        clearHistoryResults(); // 清除查询结果
+        hideQueryStatus(); // 隐藏查询状态
+        return;
+    }
+    
+    selectedCalendarDate = date;
+    renderCalendar(); // 重新渲染以显示选中状态
+    
+    // 自动查询该日期的记录
+    const dateStr = date.toISOString().split('T')[0];
+    queryHistoryByDay(dateStr);
+}
+
+// 切换到上一个月
+function previousMonth() {
+    currentCalendarDate.setMonth(currentCalendarDate.getMonth() - 1);
+    renderCalendar();
+}
+
+// 切换到下一个月
+function nextMonth() {
+    const today = new Date();
+    const nextMonth = new Date(currentCalendarDate.getFullYear(), currentCalendarDate.getMonth() + 1, 1);
+    
+    // 不允许切换到未来月份
+    if (nextMonth <= today) {
+        currentCalendarDate.setMonth(currentCalendarDate.getMonth() + 1);
+        renderCalendar();
+    }
+}
+
+async function queryHistoryByDay(date) {
+    const startTime = `${date} 00:00:00`;
+    const endTime = `${date} 23:59:59`;
+    
+    showQueryStatus(`正在查询 ${date} 的聊天记录...`);
+    
+    try {
+        const response = await fetch('/api/chat/history', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                start_time: startTime,
+                end_time: endTime
+            })
+        });
+        
+        if (response.ok) {
+            const data = await response.json();
+            displayHistoryResults(data.conversations, `${date} 的聊天记录`);
+            showQueryStatus(`找到 ${data.conversations.length} 条聊天记录`);
+        } else {
+            throw new Error('查询失败');
+        }
+    } catch (error) {
+        console.error('查询历史记录失败:', error);
+        showToast('查询历史记录失败，请稍后重试', 'error');
+        hideQueryStatus();
+    }
+}
+
+
+
+function displayHistoryResults(conversations, title) {
+    const chatHistory = document.getElementById('chat-history');
+    
+    // 清除现有的历史查询结果
+    clearHistoryResults();
+    
+    if (conversations.length === 0) {
+        const noResultDiv = document.createElement('div');
+        noResultDiv.className = 'history-query-result text-center py-8 text-gray-500';
+        noResultDiv.innerHTML = `
+            <i class="fas fa-search text-3xl mb-4"></i>
+            <p>未找到符合条件的聊天记录</p>
+        `;
+        chatHistory.appendChild(noResultDiv);
+        return;
+    }
+    
+    // 添加查询结果分隔线
+    const separator = document.createElement('div');
+    separator.className = 'query-separator history-query-result';
+    separator.setAttribute('data-title', title);
+    chatHistory.appendChild(separator);
+    
+    // 显示历史消息
+    conversations.forEach(conversation => {
+        // 用户消息
+        if (conversation.user_message) {
+            const userMessageDiv = document.createElement('div');
+            userMessageDiv.className = 'history-message history-query-result flex justify-end';
+            userMessageDiv.innerHTML = `
+                <div class="max-w-md px-4 py-3 rounded-2xl shadow-card bg-gradient-primary text-white">
+                    <div class="message-meta text-white/60">
+                        ${formatHistoryTime(conversation.created_at)}
+                    </div>
+                    <div>${escapeHtml(conversation.user_message)}</div>
+                </div>
+            `;
+            chatHistory.appendChild(userMessageDiv);
+        }
+        
+        // AI回复
+        if (conversation.ai_response) {
+            const aiMessageDiv = document.createElement('div');
+            aiMessageDiv.className = 'history-message history-query-result flex justify-start';
+            aiMessageDiv.innerHTML = `
+                <div class="max-w-md px-4 py-3 rounded-2xl shadow-card bg-white border border-gray-200">
+                    <div class="flex items-start space-x-2">
+                        <i class="fas fa-robot mt-1 text-primary"></i>
+                        <div class="flex-1">
+                            <div class="message-meta">
+                                ${formatHistoryTime(conversation.created_at)}
+                            </div>
+                            <div>${escapeHtml(conversation.ai_response)}</div>
+                        </div>
+                    </div>
+                </div>
+            `;
+            chatHistory.appendChild(aiMessageDiv);
+        }
+    });
+    
+    // 滚动到查询结果
+    setTimeout(() => {
+        separator.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 100);
+}
+
+function clearHistoryResults() {
+    const historyResults = document.querySelectorAll('.history-query-result');
+    historyResults.forEach(element => element.remove());
+}
+
+function showQueryStatus(text) {
+    const statusDiv = document.getElementById('query-status');
+    const statusText = document.getElementById('query-status-text');
+    
+    statusText.textContent = text;
+    statusDiv.classList.remove('hidden');
+}
+
+function hideQueryStatus() {
+    const statusDiv = document.getElementById('query-status');
+    statusDiv.classList.add('hidden');
+}
+
+function formatHistoryTime(timeString) {
+    const date = new Date(timeString);
+    const now = new Date();
+    const diffInHours = (now - date) / (1000 * 60 * 60);
+    
+    if (diffInHours < 24) {
+        return date.toLocaleTimeString('zh-CN', {
+            hour: '2-digit',
+            minute: '2-digit'
+        });
+    } else {
+        return date.toLocaleDateString('zh-CN', {
+            month: 'numeric',
+            day: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit'
+        });
+    }
+}
+
+function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+}
+
+// 初始化历史查询功能
+function initializeHistoryQuery() {
+    // 渲染日历
+    renderCalendar();
+    
+    // 默认选择今天
+    const today = new Date();
+    selectedCalendarDate = today;
+    renderCalendar(); // 重新渲染以显示今天为选中状态
+}
+
+
+
 // 页面加载时初始化
 document.addEventListener('DOMContentLoaded', function() {
     initializePage();
     initializeChatTimeUpdate();
+    initializeHistoryQuery();
 });
 </script>
 {% endblock %}

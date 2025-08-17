@@ -996,24 +996,13 @@ def chat():
     else:
         category_name = category_names.get(classification['category'], '默认看板')
     
-    response_parts = [f"✅ 已将内容保存到【{category_name}】"]
+    # 简洁的回复格式，使用无序列表
+    response_parts = [f"• 已将内容保存到【{category_name}】"]
     
+    # 只添加标签信息（如果有的话）
     if classification.get('tags'):
-        response_parts.append(f"🏷️ 标签：{', '.join(classification['tags'])}")
+        response_parts.append(f"• 标签选择：{', '.join(classification['tags'])}")
     
-    if classification.get('priority', 1) > 1:
-        priority_text = {2: '中优先级', 3: '高优先级'}
-        response_parts.append(f"⚡ {priority_text.get(classification['priority'], '')}")
-    
-    if classification.get('due_date'):
-        due_text = classification['due_date']
-        if classification.get('due_time'):
-            due_text += f" {classification['due_time']}"
-        response_parts.append(f"📅 截止时间：{due_text}")
-    
-    # 如果是待办事项，说明已同步到日历作为时间维度参考
-    if classification.get('category') == 'todo':
-        response_parts.append('📌 并同步到【日历】作为时间维度参考')
     response_text = '\n'.join(response_parts)
     
     # 保存对话历史
@@ -1163,13 +1152,27 @@ def get_subcategories():
     conn.close()
     return jsonify({'subcategories': [r[0] for r in rows]})
 
+@app.route('/api/categories/<category>/subcategories')
+def get_category_subcategories(category):
+    if 'user_id' not in session:
+        return jsonify({'error': '未登录'}), 401
+    
+    conn = sqlite3.connect('memomate.db')
+    cursor = conn.cursor()
+    cursor.execute('SELECT name FROM subcategories WHERE user_id = ? AND category = ? ORDER BY name ASC', (session['user_id'], category))
+    rows = cursor.fetchall()
+    conn.close()
+    
+    # 直接返回子分类列表（不包装在对象中）
+    return jsonify([r[0] for r in rows])
+
 @app.route('/api/subcategories', methods=['POST'])
 def add_subcategory():
     if 'user_id' not in session:
         return jsonify({'error': '未登录'}), 401
     data = request.get_json() or {}
     category = data.get('category', '')
-    name = (data.get('name') or '').strip()
+    name = (data.get('name') or data.get('subcategory') or '').strip()
     if not category or not name:
         return jsonify({'error': '参数不完整'}), 400
     conn = sqlite3.connect('memomate.db')
@@ -1179,6 +1182,42 @@ def add_subcategory():
         conn.commit()
         conn.close()
         return jsonify({'success': True})
+    except sqlite3.Error as e:
+        conn.close()
+        return jsonify({'error': f'数据库错误: {e}'}), 500
+
+@app.route('/api/categories/subcategories', methods=['POST'])
+def add_category_subcategory():
+    """专门为聊天界面添加新分类的API"""
+    if 'user_id' not in session:
+        return jsonify({'error': '未登录'}), 401
+    
+    data = request.get_json() or {}
+    category = data.get('category', '')
+    subcategory = (data.get('subcategory') or '').strip()
+    
+    if not category or not subcategory:
+        return jsonify({'error': '参数不完整'}), 400
+    
+    conn = sqlite3.connect('memomate.db')
+    cursor = conn.cursor()
+    try:
+        # 检查是否已存在
+        cursor.execute('SELECT id FROM subcategories WHERE user_id = ? AND category = ? AND name = ?', 
+                      (session['user_id'], category, subcategory))
+        existing = cursor.fetchone()
+        
+        if existing:
+            conn.close()
+            return jsonify({'error': '分类已存在'}), 400
+        
+        # 添加新分类
+        cursor.execute('INSERT INTO subcategories (user_id, category, name) VALUES (?, ?, ?)', 
+                      (session['user_id'], category, subcategory))
+        conn.commit()
+        conn.close()
+        return jsonify({'success': True, 'message': '分类添加成功'})
+        
     except sqlite3.Error as e:
         conn.close()
         return jsonify({'error': f'数据库错误: {e}'}), 500
@@ -3009,6 +3048,80 @@ def delete_custom_board(board_id):
         return jsonify({'error': '删除失败'}), 500
     finally:
         conn.close()
+
+@app.route('/api/chat/history', methods=['POST'])
+def get_chat_history():
+    """获取指定时间段的聊天历史记录"""
+    if 'user_id' not in session:
+        return jsonify({'error': '未登录'}), 401
+    
+    data = request.get_json()
+    if not data:
+        return jsonify({'error': '请求数据为空'}), 400
+    
+    start_time = data.get('start_time')
+    end_time = data.get('end_time')
+    
+    if not start_time or not end_time:
+        return jsonify({'error': '开始时间和结束时间不能为空'}), 400
+    
+    try:
+        # 验证时间格式
+        start_datetime = datetime.strptime(start_time, '%Y-%m-%d %H:%M:%S')
+        end_datetime = datetime.strptime(end_time, '%Y-%m-%d %H:%M:%S')
+        
+        if start_datetime > end_datetime:
+            return jsonify({'error': '开始时间不能晚于结束时间'}), 400
+        
+        conn = sqlite3.connect('memomate.db')
+        cursor = conn.cursor()
+        
+        # 查询指定时间段的对话记录
+        # 从conversations表中查询
+        cursor.execute('''
+            SELECT 
+                id,
+                message,
+                response,
+                created_at
+            FROM conversations 
+            WHERE user_id = ? 
+                AND created_at >= ? 
+                AND created_at <= ?
+                AND (message IS NOT NULL OR response IS NOT NULL)
+            ORDER BY created_at ASC
+        ''', (session['user_id'], start_time, end_time))
+        
+        conversations = cursor.fetchall()
+        
+        # 格式化返回数据
+        conversation_list = []
+        for conv in conversations:
+            conversation_list.append({
+                'id': conv[0],
+                'user_message': conv[1],
+                'ai_response': conv[2],
+                'created_at': conv[3]
+            })
+        
+        conn.close()
+        
+        return jsonify({
+            'success': True,
+            'conversations': conversation_list,
+            'count': len(conversation_list),
+            'time_range': {
+                'start': start_time,
+                'end': end_time
+            }
+        })
+        
+    except ValueError as e:
+        return jsonify({'error': f'时间格式错误: {str(e)}'}), 400
+    except sqlite3.Error as e:
+        return jsonify({'error': f'数据库查询失败: {str(e)}'}), 500
+    except Exception as e:
+        return jsonify({'error': f'查询失败: {str(e)}'}), 500
 
 if __name__ == '__main__':
     init_db()
