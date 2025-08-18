@@ -56,6 +56,140 @@ def get_current_time_str():
     time_info = get_current_time_info()
     return time_info['local_time'].strftime('%Y-%m-%d %H:%M:%S')
 
+# 统一时间解析逻辑
+def calculate_relative_date_unified(content, base_date=None):
+    """
+    统一的相对时间计算逻辑
+    
+    Args:
+        content (str): 包含时间表达的内容
+        base_date (datetime, optional): 基准日期，默认为当前日期
+    
+    Returns:
+        str: YYYY-MM-DD格式的日期字符串，如果无法解析则返回None
+    """
+    if base_date is None:
+        base_date = datetime.now()
+    
+    content_lower = content.lower()
+    
+    # 找到本周一（作为计算基准）
+    days_since_monday = base_date.weekday()  # 0=周一, 1=周二, ..., 6=周日
+    this_monday = base_date - timedelta(days=days_since_monday)
+    
+    # 重要：匹配顺序很关键！必须先匹配更具体的表达（如"下下周二"），再匹配一般的（如"下周二"）
+    
+    # 下下下周时间（跳过两个完整周） - 最具体，最先匹配
+    if '下下下周一' in content_lower:
+        return (this_monday + timedelta(days=21)).strftime('%Y-%m-%d')
+    elif '下下下周二' in content_lower:
+        return (this_monday + timedelta(days=22)).strftime('%Y-%m-%d')
+    elif '下下下周三' in content_lower:
+        return (this_monday + timedelta(days=23)).strftime('%Y-%m-%d')
+    elif '下下下周四' in content_lower:
+        return (this_monday + timedelta(days=24)).strftime('%Y-%m-%d')
+    elif '下下下周五' in content_lower:
+        return (this_monday + timedelta(days=25)).strftime('%Y-%m-%d')
+    elif '下下下周六' in content_lower:
+        return (this_monday + timedelta(days=26)).strftime('%Y-%m-%d')
+    elif '下下下周日' in content_lower or '下下下周天' in content_lower:
+        return (this_monday + timedelta(days=27)).strftime('%Y-%m-%d')
+    elif '下下下周' in content_lower:
+        return (this_monday + timedelta(days=21)).strftime('%Y-%m-%d')
+    
+    # 下下周时间（跳过下周，到再下一周） - 次具体
+    elif '下下周一' in content_lower:
+        return (this_monday + timedelta(days=14)).strftime('%Y-%m-%d')
+    elif '下下周二' in content_lower:
+        return (this_monday + timedelta(days=15)).strftime('%Y-%m-%d')
+    elif '下下周三' in content_lower:
+        return (this_monday + timedelta(days=16)).strftime('%Y-%m-%d')
+    elif '下下周四' in content_lower:
+        return (this_monday + timedelta(days=17)).strftime('%Y-%m-%d')
+    elif '下下周五' in content_lower:
+        return (this_monday + timedelta(days=18)).strftime('%Y-%m-%d')
+    elif '下下周六' in content_lower:
+        return (this_monday + timedelta(days=19)).strftime('%Y-%m-%d')
+    elif '下下周日' in content_lower or '下下周天' in content_lower:
+        return (this_monday + timedelta(days=20)).strftime('%Y-%m-%d')
+    elif '下下周' in content_lower:
+        return (this_monday + timedelta(days=14)).strftime('%Y-%m-%d')
+    
+    # 基本时间表达
+    elif '今天' in content_lower:
+        return base_date.strftime('%Y-%m-%d')
+    elif '明天' in content_lower:
+        return (base_date + timedelta(days=1)).strftime('%Y-%m-%d')
+    elif '后天' in content_lower:
+        return (base_date + timedelta(days=2)).strftime('%Y-%m-%d')
+    
+    # 本周时间
+    elif '本周一' in content_lower or '这周一' in content_lower:
+        return this_monday.strftime('%Y-%m-%d')
+    elif '本周二' in content_lower or '这周二' in content_lower:
+        return (this_monday + timedelta(days=1)).strftime('%Y-%m-%d')
+    elif '本周三' in content_lower or '这周三' in content_lower:
+        return (this_monday + timedelta(days=2)).strftime('%Y-%m-%d')
+    elif '本周四' in content_lower or '这周四' in content_lower:
+        return (this_monday + timedelta(days=3)).strftime('%Y-%m-%d')
+    elif '本周五' in content_lower or '这周五' in content_lower:
+        return (this_monday + timedelta(days=4)).strftime('%Y-%m-%d')
+    elif '本周六' in content_lower or '这周六' in content_lower:
+        return (this_monday + timedelta(days=5)).strftime('%Y-%m-%d')
+    elif '本周日' in content_lower or '这周日' in content_lower or '本周天' in content_lower:
+        return (this_monday + timedelta(days=6)).strftime('%Y-%m-%d')
+    
+    # 下周时间（下一个完整周）- 最一般的
+    elif '下周一' in content_lower or '下个周一' in content_lower:
+        return (this_monday + timedelta(days=7)).strftime('%Y-%m-%d')
+    elif '下周二' in content_lower or '下个周二' in content_lower:
+        return (this_monday + timedelta(days=8)).strftime('%Y-%m-%d')
+    elif '下周三' in content_lower or '下个周三' in content_lower:
+        return (this_monday + timedelta(days=9)).strftime('%Y-%m-%d')
+    elif '下周四' in content_lower or '下个周四' in content_lower:
+        return (this_monday + timedelta(days=10)).strftime('%Y-%m-%d')
+    elif '下周五' in content_lower or '下个周五' in content_lower:
+        return (this_monday + timedelta(days=11)).strftime('%Y-%m-%d')
+    elif '下周六' in content_lower or '下个周六' in content_lower:
+        return (this_monday + timedelta(days=12)).strftime('%Y-%m-%d')
+    elif '下周日' in content_lower or '下个周日' in content_lower or '下周天' in content_lower:
+        return (this_monday + timedelta(days=13)).strftime('%Y-%m-%d')
+    elif '下周' in content_lower:
+        return (this_monday + timedelta(days=7)).strftime('%Y-%m-%d')
+    
+    # 今天，明天，后天等
+    elif '今天' in content_lower:
+        return base_date.strftime('%Y-%m-%d')
+    elif '明天' in content_lower:
+        return (base_date + timedelta(days=1)).strftime('%Y-%m-%d')
+    elif '后天' in content_lower:
+        return (base_date + timedelta(days=2)).strftime('%Y-%m-%d')
+    elif '大后天' in content_lower:
+        return (base_date + timedelta(days=3)).strftime('%Y-%m-%d')
+    
+    # 处理直接的"周X"表达（指本周的某一天）
+    # 但要确保不与"下周X"、"本周X"等更具体的表达冲突
+    weekday_map = {
+        '周一': 0, '周二': 1, '周三': 2, '周四': 3, '周五': 4, '周六': 5, '周日': 6, '周天': 6
+    }
+    
+    for weekday_name, weekday_num in weekday_map.items():
+        if weekday_name in content_lower:
+            # 检查是否有更具体的修饰词，如果有则跳过
+            if any(modifier in content_lower for modifier in ['下周', '下下周', '下下下周', '本周', '这周', '上周']):
+                continue
+                
+            # 计算本周该天的日期
+            target_date = this_monday + timedelta(days=weekday_num)
+            
+            # 如果该天已经过去，且没有其他时间修饰词，则指向下周的这一天
+            if target_date < base_date and not any(word in content_lower for word in ['昨天', '前天', '上周']):
+                target_date = target_date + timedelta(days=7)
+            
+            return target_date.strftime('%Y-%m-%d')
+    
+    return None
+
 # 在所有模板中注入当前时间
 @app.context_processor
 def inject_time():
@@ -112,7 +246,7 @@ def init_db():
             user_id INTEGER,
             api_provider TEXT DEFAULT 'openrouter',
             api_key TEXT DEFAULT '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',
-            text_model TEXT DEFAULT 'qwen/qwen-2.5-72b-instruct',
+            text_model TEXT DEFAULT 'qwen/qwen3-235b-a22b-07-25',
             image_model TEXT DEFAULT 'wan2.2-t2i-flash',
             backup_keys TEXT,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -245,6 +379,22 @@ def init_db():
         )
     ''')
     
+    # 添加数据库索引以提升日历视图查询性能
+    try:
+        # 为用户ID和分类组合创建索引
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_content_user_category ON content (user_id, category)")
+        # 为截止日期创建索引
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_content_due_date ON content (due_date)")
+        # 为创建时间创建索引
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_content_created_at ON content (created_at)")
+        # 为删除状态创建索引
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_content_is_deleted ON content (is_deleted)")
+        # 为用户ID、分类和日期的组合查询创建复合索引
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_content_calendar_query ON content (user_id, category, due_date)")
+        print("已添加数据库索引以提升查询性能")
+    except sqlite3.Error as e:
+        print(f"添加数据库索引失败: {e}")
+    
     conn.commit()
     conn.close()
 
@@ -267,7 +417,7 @@ def get_user_config(user_id):
         return {
             'api_provider': config[2] or 'openrouter',
             'api_key': config[3] or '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',
-            'text_model': config[4] or 'qwen/qwen-2.5-72b-instruct',
+            'text_model': config[4] or 'qwen/qwen3-235b-a22b-07-25',
             'image_model': config[5] or 'wan2.2-t2i-flash',
             'backup_keys': backup_keys
         }
@@ -276,7 +426,7 @@ def get_user_config(user_id):
     return {
         'api_provider': 'openrouter',
         'api_key': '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',
-        'text_model': 'qwen/qwen-2.5-72b-instruct',
+        'text_model': 'qwen/qwen3-235b-a22b-07-25',
         'image_model': 'wan2.2-t2i-flash',
         'backup_keys': {
             'dashscope': ['sk-cfdb51a7563c42c595f6f31f19e08c32', 'sk-cfdb51a7563c42c595f6f31f19e08c32']
@@ -370,7 +520,7 @@ def classify_content(content, config):
     elif config['api_provider'] == 'dashscope' and 'openrouter' in backup_keys:
         print("阿里云百炼API失败，尝试OpenRouter备用API...")
         for backup_key in backup_keys['openrouter']:
-            result = try_classify_with_api(content, 'openrouter', backup_key, 'qwen/qwen-2.5-72b-instruct')
+            result = try_classify_with_api(content, 'openrouter', backup_key, 'qwen/qwen3-235b-a22b-07-25')
             if result:
                 print(f"使用OpenRouter备用API成功")
                 return result
@@ -397,10 +547,10 @@ def try_classify_with_api(content, api_provider, api_key, text_model):
 - 完整时间: {current_formatted}
 
 看板分类规则：
-1. todo(待办) - 需要完成的任务、工作项、行动项、会议、安排、提醒等
-   关键词：需要、要做、完成、任务、工作、办理、处理、解决、准备、联系、购买、学习、今天、明天、下周、月底、会议、活动、安排、提醒、日程、时间、点、分、小时、上午、下午、晚上
+1. todo(待办) - 需要完成的任务、工作项、行动项、会议、安排、提醒、考试等
+   关键词：需要、要做、完成、任务、工作、办理、处理、解决、准备、联系、购买、学习、今天、明天、下周、月底、会议、活动、安排、提醒、日程、时间、点、分、小时、上午、下午、晚上、考试、测试、评估、面试、培训、课程、复习、预习、作业、项目、计划、目标
    
-2. inspiration(备忘录) - 想法、创意、笔记、备忘、随想
+2. inspiration(备忘录) - 想法、创意、笔记、备忘、随想以及其他不明确分类的内容
    关键词：想法、创意、点子、灵感、想到、记住、备忘、笔记、随想、感悟、思考
    
 3. links(链接) - 网址、链接、在线资源
@@ -414,8 +564,6 @@ def try_classify_with_api(content, api_provider, api_key, text_model):
    
 6. password(保密) - 密码、账号、安全信息
    关键词：密码、账号、用户名、登录、账户、密钥、安全、凭证
-   
-7. default(默认) - 其他不明确分类的内容
 
 请严格按照以下JSON格式返回结果：
 {{
@@ -428,7 +576,7 @@ def try_classify_with_api(content, api_provider, api_key, text_model):
 }}
 
 注意：
-- category必须是上述7种之一（没有calendar分类，所有时间相关的内容都归类为todo）
+- category必须是上述6种之一（没有calendar分类，所有时间相关的内容都归类为todo；没有default分类，不明确的内容归类为inspiration）
 - title要简洁明了，体现内容主题
 - tags最多3个，提取关键信息
 - priority: 1(低) 2(中) 3(高)，根据紧急程度判断
@@ -441,9 +589,11 @@ def try_classify_with_api(content, api_provider, api_key, text_model):
   - "下周一" = 下一个周一的日期（不是简单的+7天）
   - "下周二" = 下一个周二的日期
   - "下周" = 默认指下周一
-- 时间点推断：
-  - "上午"对应09:00，"下午"对应14:00，"晚上"对应19:00
-  - "X点"需要结合上下文，如"11点"通常指11:00，除非明确说明下午/晚上
+- 时间点解析原则：
+  - 只有在用户明确提到具体时间点时才设置due_time
+  - 如果用户只说时间段（如"上午"、"下午"、"晚上"）而没有具体时间点，due_time应为null
+  - 明确时间点示例："上午9点"、"下午3点"、"晚上8点"、"11点"、"15:30"
+  - 时间段示例（不设置due_time）："上午"、"下午"、"晚上"、"早上"
 - 示例：如果用户说"今天11点开周会"，should返回 "due_date": "{current_date}", "due_time": "11:00"
 """
         
@@ -554,7 +704,7 @@ def classify_content_local(content):
     content_lower = content.lower()
     
     # 关键词匹配规则
-    todo_keywords = ['需要', '要做', '完成', '任务', '工作', '办理', '处理', '解决', '准备', '联系', '购买', '学习', '做', '今天', '明天', '下周', '下月', '会议', '活动', '安排', '提醒', '日程', '时间', '点', '分', '小时', '上午', '下午', '晚上', '月底', '周末']
+    todo_keywords = ['需要', '要做', '完成', '任务', '工作', '办理', '处理', '解决', '准备', '联系', '购买', '学习', '做', '今天', '明天', '下周', '下月', '会议', '活动', '安排', '提醒', '日程', '时间', '点', '分', '小时', '上午', '下午', '晚上', '月底', '周末', '考试', '测试', '评估', '面试', '培训', '课程', '学习', '复习', '预习', '作业', '项目', '计划', '目标']
     inspiration_keywords = ['想法', '创意', '点子', '灵感', '想到', '记住', '备忘', '笔记', '随想', '感悟', '思考', '记录']
     links_keywords = ['http', 'www', '.com', '.cn', '.org', '链接', '网址', '网站', '在线', '访问']
     images_keywords = ['图片', '照片', '截图', '拍照', '相片', '图像', '画面', '视频']
@@ -579,7 +729,7 @@ def classify_content_local(content):
     }
     
     # 找到最高分的分类
-    best_category = max(scores, key=scores.get) if max(scores.values()) > 0 else 'default'
+    best_category = max(scores, key=scores.get) if max(scores.values()) > 0 else 'inspiration'
     
     # 生成简单标签
     tags = []
@@ -589,122 +739,235 @@ def classify_content_local(content):
         if any(keyword in content_lower for keyword in ['工作', '项目']):
             tags.append('工作')
     
-    # 本地时间解析（简单版本）
+    # 本地时间解析（使用统一逻辑）
     due_date = None
     due_time = None
     
     if best_category == 'todo':
-        # 获取当前时间信息
-        current_time_info = get_current_time_info()
-        current_date = current_time_info['date_only']
+        # 使用统一的时间解析逻辑
+        due_date = calculate_relative_date_unified(content)
         
-        # 解析相对时间
-        if '今天' in content_lower:
-            due_date = current_date
-        elif '明天' in content_lower:
-            # 计算明天的日期
-            today = datetime.strptime(current_date, '%Y-%m-%d')
-            tomorrow = today + timedelta(days=1)
-            due_date = tomorrow.strftime('%Y-%m-%d')
-        elif '后天' in content_lower:
-            today = datetime.strptime(current_date, '%Y-%m-%d')
-            day_after_tomorrow = today + timedelta(days=2)
-            due_date = day_after_tomorrow.strftime('%Y-%m-%d')
-        elif '下周一' in content_lower or '下个周一' in content_lower:
-            today = datetime.strptime(current_date, '%Y-%m-%d')
-            # 计算下一个周一
-            days_until_next_monday = (0 - today.weekday() + 7) % 7
-            if days_until_next_monday == 0:  # 如果今天是周一，找下个周一
-                days_until_next_monday = 7
-            next_monday = today + timedelta(days=days_until_next_monday)
-            due_date = next_monday.strftime('%Y-%m-%d')
-        elif '下周二' in content_lower or '下个周二' in content_lower:
-            today = datetime.strptime(current_date, '%Y-%m-%d')
-            # 计算下一个周二
-            days_until_next_tuesday = (1 - today.weekday() + 7) % 7
-            if days_until_next_tuesday == 0:  # 如果今天是周二，找下个周二
-                days_until_next_tuesday = 7
-            next_tuesday = today + timedelta(days=days_until_next_tuesday)
-            due_date = next_tuesday.strftime('%Y-%m-%d')
-        elif '下周三' in content_lower or '下个周三' in content_lower:
-            today = datetime.strptime(current_date, '%Y-%m-%d')
-            days_until_next_wednesday = (2 - today.weekday() + 7) % 7
-            if days_until_next_wednesday == 0:
-                days_until_next_wednesday = 7
-            next_wednesday = today + timedelta(days=days_until_next_wednesday)
-            due_date = next_wednesday.strftime('%Y-%m-%d')
-        elif '下周四' in content_lower or '下个周四' in content_lower:
-            today = datetime.strptime(current_date, '%Y-%m-%d')
-            days_until_next_thursday = (3 - today.weekday() + 7) % 7
-            if days_until_next_thursday == 0:
-                days_until_next_thursday = 7
-            next_thursday = today + timedelta(days=days_until_next_thursday)
-            due_date = next_thursday.strftime('%Y-%m-%d')
-        elif '下周五' in content_lower or '下个周五' in content_lower:
-            today = datetime.strptime(current_date, '%Y-%m-%d')
-            days_until_next_friday = (4 - today.weekday() + 7) % 7
-            if days_until_next_friday == 0:
-                days_until_next_friday = 7
-            next_friday = today + timedelta(days=days_until_next_friday)
-            due_date = next_friday.strftime('%Y-%m-%d')
-        elif '下周六' in content_lower or '下个周六' in content_lower:
-            today = datetime.strptime(current_date, '%Y-%m-%d')
-            days_until_next_saturday = (5 - today.weekday() + 7) % 7
-            if days_until_next_saturday == 0:
-                days_until_next_saturday = 7
-            next_saturday = today + timedelta(days=days_until_next_saturday)
-            due_date = next_saturday.strftime('%Y-%m-%d')
-        elif '下周日' in content_lower or '下个周日' in content_lower or '下周天' in content_lower:
-            today = datetime.strptime(current_date, '%Y-%m-%d')
-            days_until_next_sunday = (6 - today.weekday() + 7) % 7
-            if days_until_next_sunday == 0:
-                days_until_next_sunday = 7
-            next_sunday = today + timedelta(days=days_until_next_sunday)
-            due_date = next_sunday.strftime('%Y-%m-%d')
-        elif '下周' in content_lower:
-            # 泛指下周，默认为下周一
-            today = datetime.strptime(current_date, '%Y-%m-%d')
-            days_until_next_monday = (0 - today.weekday() + 7) % 7
-            if days_until_next_monday == 0:
-                days_until_next_monday = 7
-            next_monday = today + timedelta(days=days_until_next_monday)
-            due_date = next_monday.strftime('%Y-%m-%d')
+        # 中文数字转换功能
+        def convert_chinese_number(text):
+            """将中文数字转换为阿拉伯数字"""
+            chinese_nums = {
+                '零': '0', '一': '1', '二': '2', '三': '3', '四': '4', '五': '5',
+                '六': '6', '七': '7', '八': '8', '九': '9', '十': '10',
+                '十一': '11', '十二': '12'
+            }
+            
+            # 首先尝试直接替换
+            for chinese, arabic in chinese_nums.items():
+                text = text.replace(chinese, arabic)
+                
+            return text
         
-        # 解析时间点
+        # 解析时间点 - 改进版本，支持更灵活的时间表达和中文数字
         import re
+        
+        # 预处理：转换中文数字
+        content_converted = convert_chinese_number(content)
+        content_lower_converted = content_converted.lower()
+        
         time_patterns = [
-            (r'上午.*?(\d{1,2})点', 'morning'),
-            (r'下午.*?(\d{1,2})点', 'afternoon'),
-            (r'晚上.*?(\d{1,2})点', 'evening'),
+            # 明确的时间点表达 - 只匹配有具体数字的情况
+            (r'上午.*?(\d{1,2})点半', 'morning_half'),
+            (r'下午.*?(\d{1,2})点半', 'afternoon_half'),
+            (r'晚上.*?(\d{1,2})点半', 'evening_half'),
+            (r'凌晨.*?(\d{1,2})点半', 'early_morning_half'),
+            (r'中午.*?(\d{1,2})点半', 'noon_half'),
+            (r'上午.*?(\d{1,2})[:点](\d{1,2})', 'morning'),  # 必须有具体时间点
+            (r'下午.*?(\d{1,2})[:点](\d{1,2})', 'afternoon'),
+            (r'晚上.*?(\d{1,2})[:点](\d{1,2})', 'evening'),
+            (r'凌晨.*?(\d{1,2})[:点](\d{1,2})', 'early_morning'),
+            (r'中午.*?(\d{1,2})[:点](\d{1,2})', 'noon'),
+            (r'上午.*?(\d{1,2})点(?!半)', 'morning_hour'),  # 只匹配X点，但不是X点半
+            (r'下午.*?(\d{1,2})点(?!半)', 'afternoon_hour'),
+            (r'晚上.*?(\d{1,2})点(?!半)', 'evening_hour'),
+            (r'凌晨.*?(\d{1,2})点(?!半)', 'early_morning_hour'),
+            (r'中午.*?(\d{1,2})点(?!半)', 'noon_hour'),
+            # 24小时制时间
             (r'(\d{1,2}):(\d{2})', 'exact'),
-            (r'(\d{1,2})点', 'default')
+            # 数字+点的形式，需要根据上下文判断
+            (r'(\d{1,2})点(?:(\d{1,2})分?)?', 'context_dependent')
         ]
         
         for pattern, time_type in time_patterns:
-            matches = re.findall(pattern, content_lower)
+            matches = re.findall(pattern, content_lower_converted)
             if matches:
-                if time_type == 'morning':
-                    hour = int(matches[0])
-                    due_time = f"{hour:02d}:00"
+                match = matches[0]
+                
+                if time_type == 'morning_half':
+                    # 上午X点半
+                    hour = int(match)
+                    minute = 30
+                    if hour == 12:  # 上午12点半是凌晨0点半
+                        hour = 0
+                    due_time = f"{hour:02d}:{minute:02d}"
+                    
+                elif time_type == 'morning':
+                    # 上午时间（小时:分钟格式）
+                    hour = int(match[0])
+                    minute = int(match[1]) if match[1] else 0
+                    if hour == 12:  # 上午12点是午夜
+                        hour = 0
+                    due_time = f"{hour:02d}:{minute:02d}"
+                    
+                elif time_type == 'morning_hour':
+                    # 上午X点（只有小时，没有分钟）
+                    hour = int(match)
+                    minute = 0
+                    if hour == 12:  # 上午12点是午夜
+                        hour = 0
+                    due_time = f"{hour:02d}:{minute:02d}"
+                    
+                elif time_type == 'afternoon_half':
+                    # 下午X点半
+                    hour = int(match)
+                    minute = 30
+                    if hour < 12:  # 下午1-11点半需要+12
+                        hour += 12
+                    due_time = f"{hour:02d}:{minute:02d}"
+                    
                 elif time_type == 'afternoon':
-                    hour = int(matches[0])
-                    if hour <= 12:
+                    # 下午时间（小时:分钟格式）
+                    hour = int(match[0])
+                    minute = int(match[1]) if match[1] else 0
+                    if hour < 12:  # 下午1-11点需要+12
                         hour += 12
-                    due_time = f"{hour:02d}:00"
+                    due_time = f"{hour:02d}:{minute:02d}"
+                    
+                elif time_type == 'afternoon_hour':
+                    # 下午X点（只有小时，没有分钟）
+                    hour = int(match)
+                    minute = 0
+                    if hour < 12:  # 下午1-11点需要+12
+                        hour += 12
+                    due_time = f"{hour:02d}:{minute:02d}"
+                    
+                elif time_type == 'evening_half':
+                    # 晚上X点半
+                    hour = int(match)
+                    minute = 30
+                    if hour == 12:  # 晚上12点半是午夜0点半，不是中午12点半
+                        hour = 0
+                    elif hour < 12:  # 晚上1-11点半需要+12
+                        hour += 12
+                    due_time = f"{hour:02d}:{minute:02d}"
+                    
                 elif time_type == 'evening':
-                    hour = int(matches[0])
-                    if hour <= 12:
+                    # 晚上时间（小时:分钟格式）
+                    hour = int(match[0])
+                    minute = int(match[1]) if match[1] else 0
+                    if hour == 12:  # 晚上12点是午夜，不是中午
+                        hour = 0
+                    elif hour < 12:  # 晚上1-11点需要+12
                         hour += 12
-                    due_time = f"{hour:02d}:00"
+                    due_time = f"{hour:02d}:{minute:02d}"
+                    
+                elif time_type == 'evening_hour':
+                    # 晚上X点（只有小时，没有分钟）
+                    hour = int(match)
+                    minute = 0
+                    if hour == 12:  # 晚上12点是午夜
+                        hour = 0
+                    elif hour < 12:  # 晚上1-11点需要+12
+                        hour += 12
+                    due_time = f"{hour:02d}:{minute:02d}"
+                    
+                elif time_type == 'early_morning_half':
+                    # 凌晨X点半
+                    hour = int(match)
+                    minute = 30
+                    if hour == 12:  # 凌晨12点半是午夜0点半
+                        hour = 0
+                    due_time = f"{hour:02d}:{minute:02d}"
+                    
+                elif time_type == 'early_morning':
+                    # 凌晨时间（小时:分钟格式）
+                    hour = int(match[0])
+                    minute = int(match[1]) if match[1] else 0
+                    if hour == 12:  # 凌晨12点是午夜
+                        hour = 0
+                    due_time = f"{hour:02d}:{minute:02d}"
+                    
+                elif time_type == 'early_morning_hour':
+                    # 凌晨X点（只有小时，没有分钟）
+                    hour = int(match)
+                    minute = 0
+                    if hour == 12:  # 凌晨12点是午夜
+                        hour = 0
+                    due_time = f"{hour:02d}:{minute:02d}"
+                    
+                elif time_type == 'noon_half':
+                    # 中午X点半
+                    hour = int(match)
+                    minute = 30
+                    if hour != 12:  # 中午非12点半需要+12
+                        hour += 12
+                    due_time = f"{hour:02d}:{minute:02d}"
+                    
+                elif time_type == 'noon':
+                    # 中午时间（小时:分钟格式）
+                    hour = int(match[0])
+                    minute = int(match[1]) if match[1] else 0
+                    if hour != 12:  # 中午非12点需要+12
+                        hour += 12
+                    due_time = f"{hour:02d}:{minute:02d}"
+                    
+                elif time_type == 'noon_hour':
+                    # 中午X点（只有小时，没有分钟）
+                    hour = int(match)
+                    minute = 0
+                    if hour != 12:  # 中午非12点需要+12
+                        hour += 12
+                    due_time = f"{hour:02d}:{minute:02d}"
+                    
                 elif time_type == 'exact':
-                    hour, minute = matches[0]
-                    due_time = f"{int(hour):02d}:{int(minute):02d}"
-                else:  # default
-                    hour = int(matches[0])
-                    # 11点通常指上午11点，除非超过12点
-                    if hour > 12:
-                        hour = 12  # 防止无效时间
-                    due_time = f"{hour:02d}:00"
+                    # 24小时制精确时间
+                    hour = int(match[0])
+                    minute = int(match[1])
+                    if hour > 23:
+                        hour = 23
+                    if minute > 59:
+                        minute = 59
+                    due_time = f"{hour:02d}:{minute:02d}"
+                    
+                elif time_type == 'context_dependent':
+                    # 根据上下文判断时间
+                    hour = int(match[0])
+                    minute = int(match[1]) if match[1] else 0
+                    
+                    # 智能判断：
+                    if hour >= 1 and hour <= 6:
+                        # 1-6点，可能是凌晨
+                        if '凌晨' in content_lower or '早上' in content_lower:
+                            pass  # 保持原值
+                        else:
+                            # 默认认为是下午/晚上
+                            hour += 12 if hour != 12 else 0
+                    elif hour >= 7 and hour <= 11:
+                        # 7-11点，根据语境判断
+                        if '晚上' in content_lower or '下午' in content_lower:
+                            hour += 12
+                        # 否则默认是上午
+                    elif hour == 12:
+                        # 12点，根据语境判断
+                        if '晚上' in content_lower:
+                            hour = 0  # 晚上12点是午夜
+                        elif '中午' in content_lower:
+                            pass  # 保持12
+                        # 否则默认是中午12点
+                    elif hour >= 13 and hour <= 23:
+                        # 13-23点，已经是24小时制
+                        pass
+                    else:
+                        # 其他情况，保持原值
+                        pass
+                        
+                    due_time = f"{hour:02d}:{minute:02d}"
+                
+                # 找到时间就跳出循环
                 break
     
     return {
@@ -752,7 +1015,9 @@ def register():
         password = request.form['password']
         email = request.form.get('email', '')
         
-        conn = sqlite3.connect('memomate.db')
+        # 使用更安全的数据库连接方式，避免锁定问题
+        conn = sqlite3.connect('memomate.db', timeout=30.0)
+        conn.execute('PRAGMA journal_mode=WAL')  # 使用WAL模式减少锁定
         cursor = conn.cursor()
         
         try:
@@ -767,6 +1032,8 @@ def register():
             conn.commit()
             conn.close()
             
+            print(f"✅ 用户注册成功: ID={user_id}, 用户名={username}")
+            
             session['user_id'] = user_id
             session['username'] = username
             session['user_role'] = 'user'  # 新用户默认为普通用户
@@ -774,8 +1041,104 @@ def register():
         except sqlite3.IntegrityError:
             conn.close()
             return render_template('register.html', error='用户名已存在')
+        except Exception as e:
+            conn.rollback()
+            conn.close()
+            print(f"❌ 用户注册失败: {e}")
+            return render_template('register.html', error='注册失败，请重试')
     
     return render_template('register.html')
+
+@app.route('/admin/fix-database', methods=['POST'])
+def admin_fix_database():
+    """管理员功能：修复数据库问题"""
+    try:
+        import os
+        import time
+        
+        # 检查数据库文件是否存在
+        if not os.path.exists('memomate.db'):
+            return jsonify({'error': '数据库文件不存在'}), 500
+        
+        # 检查数据库文件权限
+        if not os.access('memomate.db', os.R_OK | os.W_OK):
+            return jsonify({'error': '数据库文件权限不足'}), 500
+        
+        # 尝试连接数据库
+        try:
+            conn = sqlite3.connect('memomate.db', timeout=10.0)
+            conn.execute('PRAGMA journal_mode=WAL')
+            conn.execute('PRAGMA wal_checkpoint')  # 清理WAL文件
+            conn.execute('PRAGMA optimize')       # 优化数据库
+            
+            cursor = conn.cursor()
+            
+            # 修复sub_category数据不一致问题
+            # 将 sub_category='默认' 改为空字符串
+            cursor.execute("UPDATE content SET sub_category = '' WHERE sub_category = '默认'")
+            fixed_count = cursor.rowcount
+            
+            # 测试基本操作
+            cursor.execute('SELECT COUNT(*) FROM users')
+            user_count = cursor.fetchone()[0]
+            
+            # 检查待办事项数量
+            cursor.execute('SELECT COUNT(*) FROM content WHERE category = "todo" AND (is_deleted IS NULL OR is_deleted = 0)')
+            todo_count = cursor.fetchone()[0]
+            
+            conn.commit()
+            conn.close()
+            
+            return jsonify({
+                'success': True, 
+                'message': f'数据库修复成功！用户数: {user_count}, 待办事项: {todo_count}条',
+                'fixed_subcategory_count': fixed_count,
+                'database_status': 'healthy'
+            })
+            
+        except sqlite3.OperationalError as e:
+            return jsonify({
+                'error': f'数据库操作错误: {str(e)}',
+                'suggestion': '请重启应用程序或检查是否有其他进程占用数据库文件'
+            }), 500
+            
+    except Exception as e:
+        return jsonify({'error': f'修复失败: {str(e)}'}), 500
+
+@app.route('/admin/clear-all-data', methods=['POST'])
+def admin_clear_all_data():
+    """管理员功能：清空所有历史数据（危险操作）"""
+    if 'user_id' not in session:
+        return jsonify({'error': '未登录'}), 401
+    
+    # 简单的管理员验证（实际应用中应该有更严格的验证）
+    if session.get('user_role') != 'admin':
+        return jsonify({'error': '权限不足'}), 403
+    
+    try:
+        conn = sqlite3.connect('memomate.db')
+        cursor = conn.cursor()
+        
+        current_user_id = session['user_id']
+        
+        # 保留当前用户，删除其他所有数据
+        cursor.execute('DELETE FROM content WHERE user_id != ?', (current_user_id,))
+        cursor.execute('DELETE FROM conversations WHERE user_id != ?', (current_user_id,))
+        cursor.execute('DELETE FROM custom_boards WHERE user_id != ?', (current_user_id,))
+        cursor.execute('DELETE FROM shares WHERE user_id != ?', (current_user_id,))
+        cursor.execute('DELETE FROM comments WHERE user_id != ?', (current_user_id,))
+        cursor.execute('DELETE FROM config WHERE user_id != ?', (current_user_id,))
+        cursor.execute('DELETE FROM users WHERE id != ?', (current_user_id,))
+        
+        conn.commit()
+        conn.close()
+        
+        print(f"🧹 管理员清理完成: 保留用户ID={current_user_id}")
+        return jsonify({'success': True, 'message': '所有历史数据已清理'})
+        
+    except Exception as e:
+        print(f"❌ 数据清理失败: {e}")
+        return jsonify({'error': f'清理失败: {str(e)}'}), 500
 
 @app.route('/logout')
 def logout():
@@ -807,7 +1170,7 @@ def config():
             # 安全获取参数，提供默认值
             api_provider = data.get('api_provider', 'openrouter')
             api_key = data.get('api_key', '')
-            text_model = data.get('text_model', 'qwen/qwen-2.5-72b-instruct')
+            text_model = data.get('text_model', 'qwen/qwen3-235b-a22b-07-25')
             image_model = data.get('image_model', 'wan2.2-t2i-flash')
             backup_keys = data.get('backup_keys', {})
             
@@ -896,7 +1259,7 @@ def chat():
     # AI分类或强制分类
     classification = classify_content(message, config)
     valid_categories = {
-        'todo', 'inspiration', 'links', 'images', 'files', 'password', 'default', 'custom'
+        'todo', 'inspiration', 'links', 'images', 'files', 'password', 'custom'
     }
     if forced_category in valid_categories:
         classification['category'] = forced_category
@@ -953,29 +1316,8 @@ def chat():
 
     content_id = cursor.lastrowid
 
-    # 如果是待办类型，同步一份到日历作为时间维度参考
-    if classification.get('category') == 'todo':
-        cursor.execute('''
-            INSERT INTO content (
-                user_id, title, content, content_type, category, tags,
-                due_date, due_time, priority, is_encrypted, sub_category,
-                created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ''', (
-            session['user_id'],
-            classification.get('title', message[:20]),
-            message,
-            'text',
-            'calendar',
-            json.dumps(classification.get('tags', [])),
-            classification.get('due_date'),
-            classification.get('due_time'),
-            classification.get('priority', 1),
-            0,
-            None,
-            current_time,
-            current_time
-        ))
+    # 注释掉自动同步到日历的功能，避免重复内容
+    # 用户可以手动选择是否将待办事项添加到日历中
     
     # 生成友好的回复消息
     category_names = {
@@ -986,7 +1328,6 @@ def chat():
         'images': '相册',
         'files': '文件收集',
         'password': '保密区',
-        'default': '默认看板',
         'custom': '自定义看板'
     }
     
@@ -994,16 +1335,10 @@ def chat():
     if classification['category'] == 'custom' and forced_sub_category:
         category_name = f"自定义看板：{forced_sub_category}"
     else:
-        category_name = category_names.get(classification['category'], '默认看板')
+        category_name = category_names.get(classification['category'], '备忘录')
     
-    # 简洁的回复格式，使用无序列表
-    response_parts = [f"• 已将内容保存到【{category_name}】"]
-    
-    # 只添加标签信息（如果有的话）
-    if classification.get('tags'):
-        response_parts.append(f"• 标签选择：{', '.join(classification['tags'])}")
-    
-    response_text = '\n'.join(response_parts)
+    # 简洁的回复格式
+    response_text = f"已将内容保存到【{category_name}】"
     
     # 保存对话历史
     current_time = datetime.fromtimestamp(time.time()).strftime('%Y-%m-%d %H:%M:%S')
@@ -1079,11 +1414,28 @@ def get_content_by_category(category):
         if sub_category and sub_category != '':
             base_query += ' AND sub_category = ?'
             params.append(sub_category)
-        else:
+        elif sub_category == '':
+            # 明确指定要查询默认分类（空字符串或NULL）
             base_query += ' AND (sub_category IS NULL OR sub_category = "")'
+        # 如果sub_category参数不存在，不添加子分类过滤（显示所有）
         
-        # 添加排序
-        base_query += ' ORDER BY created_at DESC'
+        # 添加排序 - 待办事项按截止时间排序，其他按创建时间排序
+        if category == 'todo':
+            # 待办事项按截止时间排序：
+            # 1. 有截止日期的优先（按日期升序）
+            # 2. 同一天的按时间升序
+            # 3. 没有截止日期的排在最后
+            # 4. 相同条件下按创建时间降序
+            base_query += '''
+                ORDER BY 
+                    CASE WHEN due_date IS NOT NULL THEN 0 ELSE 1 END,
+                    due_date ASC,
+                    CASE WHEN due_time IS NOT NULL THEN due_time ELSE 'ZZ:ZZ' END ASC,
+                    created_at DESC
+            '''
+        else:
+            # 其他类型保持按创建时间排序
+            base_query += ' ORDER BY created_at DESC'
         
         # 添加限制条数
         if limit and limit.isdigit():
@@ -1320,15 +1672,670 @@ def classify_content_api():
                 'message': '重新分类成功'
             })
         else:
-            # 仅返回分类结果，不更新数据库
+            # 检查是否需要创建新内容
+            create_calendar_event = data.get('create_calendar_event', False)
+            forced_category = data.get('category')
+            forced_sub_category = data.get('sub_category')
+            due_date = data.get('due_date')
+            due_time = data.get('due_time')
+            end_time = data.get('end_time')
+            priority = data.get('priority', 1)
+            is_all_day = data.get('is_all_day', True)
+            
+            # 如果有强制分类，使用强制分类
+            if forced_category:
+                classification['category'] = forced_category
+            
+            # 如果指定了日期时间，使用指定的
+            if due_date:
+                classification['due_date'] = due_date
+            if due_time:
+                classification['due_time'] = due_time
+            
+            # 创建新内容
+            conn = sqlite3.connect('memomate.db')
+            cursor = conn.cursor()
+            current_time = get_current_time_str()
+            
+            # 创建主要内容（待办事项）
+            print(f"正在创建待办事项: 用户ID={session['user_id']}, 分类={classification['category']}, 子分类={forced_sub_category}, 内容={content[:50]}...")
+            cursor.execute('''
+                INSERT INTO content (
+                    user_id, title, content, content_type, category, tags,
+                    due_date, due_time, priority, is_encrypted, sub_category,
+                    created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ''', (
+                session['user_id'],
+                classification.get('title', content[:20]),
+                content,
+                'text',
+                classification['category'],
+                json.dumps(classification.get('tags', [])),
+                classification.get('due_date'),
+                classification.get('due_time'),
+                priority,
+                0,
+                forced_sub_category or '',
+                current_time,
+                current_time
+            ))
+            
+            content_id = cursor.lastrowid
+            print(f"待办事项创建成功，ID: {content_id}")
+            
+            # 如果需要同时创建日历事件
+            if create_calendar_event and classification['category'] == 'todo':
+                print(f"正在创建对应的日历事件...")
+                cursor.execute('''
+                    INSERT INTO content (
+                        user_id, title, content, content_type, category, tags,
+                        due_date, due_time, priority, is_encrypted, sub_category,
+                        created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ''', (
+                    session['user_id'],
+                    classification.get('title', content[:20]),
+                    content,
+                    'text',
+                    'calendar',
+                    json.dumps(classification.get('tags', [])),
+                    classification.get('due_date'),
+                    classification.get('due_time'),
+                    priority,
+                    0,
+                    None,
+                    current_time,
+                    current_time
+                ))
+                calendar_id = cursor.lastrowid
+                print(f"日历事件创建成功，ID: {calendar_id}")
+            else:
+                print(f"不创建日历事件: create_calendar_event={create_calendar_event}, category={classification['category']}")
+            
+            conn.commit()
+            conn.close()
+            
             return jsonify({
                 'success': True,
-                'classification': classification
+                'content_id': content_id,
+                'classification': classification,
+                'message': '内容创建成功',
+                'debug_info': {
+                    'category': classification['category'],
+                    'sub_category': forced_sub_category,
+                    'create_calendar_event': create_calendar_event,
+                    'due_date': classification.get('due_date'),
+                    'due_time': classification.get('due_time')
+                }
             })
             
     except Exception as e:
         print(f"重新分类失败: {e}")
         return jsonify({'error': f'分类失败: {str(e)}'}), 500
+
+@app.route('/api/ai-time-parse', methods=['POST'])
+def ai_time_parse():
+    """AI时间解析API - 专门用于解析时间表达"""
+    if 'user_id' not in session:
+        return jsonify({'error': '未登录'}), 401
+    
+    data = request.get_json()
+    content = data.get('content', '')
+    
+    if not content:
+        return jsonify({'error': '内容不能为空'}), 400
+    
+    try:
+        # 获取用户配置
+        config = get_user_config(session['user_id'])
+        
+        # 调用AI进行时间解析
+        time_result = ai_parse_time_with_api(content, config)
+        
+        if time_result:
+            return jsonify({
+                'success': True,
+                'result': time_result
+            })
+        else:
+            return jsonify({
+                'success': False,
+                'error': '时间解析失败，使用默认值'
+            })
+            
+    except Exception as e:
+        print(f"AI时间解析失败: {e}")
+        return jsonify({
+            'success': False,
+            'error': f'时间解析失败: {str(e)}'
+        }), 500
+
+def ai_parse_time_with_api(content, config):
+    """使用AI解析时间信息"""
+    if not config['api_key']:
+        return None
+    
+    # 尝试主API
+    result = try_time_parse_with_api(content, config['api_provider'], config['api_key'], config['text_model'])
+    if result:
+        return result
+    
+    # 主API失败，尝试备用APIs
+    backup_keys = config.get('backup_keys', {})
+    
+    # 如果主API是openrouter，尝试dashscope备用
+    if config['api_provider'] == 'openrouter' and 'dashscope' in backup_keys:
+        print("OpenRouter API失败，尝试阿里云百炼备用API进行时间解析...")
+        for backup_key in backup_keys['dashscope']:
+            result = try_time_parse_with_api(content, 'dashscope', backup_key, 'qwen-plus')
+            if result:
+                print(f"使用阿里云百炼备用API时间解析成功")
+                return result
+    
+    return None
+
+def try_time_parse_with_api(content, api_provider, api_key, text_model):
+    """尝试使用指定API进行时间解析"""
+    try:
+        # 获取当前准确的日期和时间信息
+        current_time_info = get_current_time_info()
+        current_date = current_time_info['date_only']  # YYYY-MM-DD 格式
+        current_time = current_time_info['time_only']  # HH:MM:SS 格式
+        current_weekday = current_time_info['weekday_cn']  # 中文星期
+        current_formatted = current_time_info['formatted_time']  # 完整格式化时间
+        
+        system_prompt = f"""你是一个专业的时间解析助手。请根据用户输入的内容，准确解析其中的时间信息。
+
+【重要：当前系统时间信息】
+- 当前日期: {current_date} ({current_weekday})
+- 当前时间: {current_time}
+- 完整时间: {current_formatted}
+
+【中国时间习惯和规则】
+1. 一周从周一开始到周日结束（周一=1, 周二=2, ..., 周日=7）
+2. "周三"默认指本周三，除非明确说"下周三"
+3. "下周三"指的是下一个完整周的周三
+4. "下下周二"指的是从当前日期开始，跳过下一周，到再下一周的周二
+5. "下下下周"指的是从当前日期开始，跳过两个完整周后的第三周
+6. 如果本周三已过，"周三"可能指下周三（需要根据语境判断）
+
+【时间表达解析规则 - 非常重要】
+1. "上午X点" = X:00 (如果X=12，则为00:00)
+2. "下午X点" = (X+12):00 (如果X=12，则保持12:00)
+3. "晚上X点" = (X+12):00 (晚上8点 = 20:00)
+4. "凌晨X点" = X:00
+5. "中午X点" = 12:00 (中午12点) 或 (X+12):00 (中午1点=13:00)
+6. 如果没有明确时间段指示，根据数字大小判断：
+   - 1-6点：可能是凌晨或下午，需要语境判断
+   - 7-11点：通常是上午，除非有"晚上"等指示
+   - 12点：中午12点
+   - 13-23点：24小时制，保持原值
+7. 如果用户没有指定具体日期，target_date应该是今天的日期
+
+【关键示例】
+- "晚上8点狼人杀" → start_time: "20:00", target_date: "{current_date}"
+- "下午3点开会" → start_time: "15:00" 
+- "上午9点上班" → start_time: "09:00"
+- "中午12点吃饭" → start_time: "12:00"
+- "凌晨2点睡觉" → start_time: "02:00"
+
+【关键时间计算规则 - 必须严格遵循】
+假设今天是2024年8月18日（周一）：
+- 本周：8月18日(周一)到8月24日(周日)
+- 本周三：8月20日
+- 下周：8月25日(周一)到8月31日(周日)  
+- 下周三：8月27日 ✅✅✅
+- 下下周：9月1日(周一)到9月7日(周日)
+- 下下周二：9月2日 ✅✅✅
+
+【用户明确要求】
+用户说：今天是8月18日，"下周三看日出"应该是8月27日
+这是绝对正确的！必须严格执行：
+
+时间轴：
+- 8月18日(周一) ← 今天
+- 8月19日(周二)
+- 8月20日(周三) ← 本周三
+- 8月21日(周四)  
+- 8月22日(周五)
+- 8月23日(周六)
+- 8月24日(周日)
+- 8月25日(周一) ← 下周开始
+- 8月26日(周二)
+- 8月27日(周三) ← 下周三 ✅✅✅
+
+【强制规则 - 不允许错误】
+- 今天：2024-08-18 (周一)
+- "下周三" = 2024-08-27 (绝对不能是8月20日或8月21日)
+- "本周三/这周三" = 2024-08-20
+- AI必须100%按照这个逻辑执行
+
+【绝对强制规则 - AI必须严格执行】
+当前系统时间：{current_date} ({current_weekday})
+
+如果当前是2024-08-18 (周一)：
+- 输入"下周三看日出" → 必须返回 "target_date": "2024-08-27"
+- 输入"下周三打麻将" → 必须返回 "target_date": "2024-08-27"  
+- 输入"下周三" → 必须返回 "target_date": "2024-08-27"
+- 输入"下下周二开会" → 必须返回 "target_date": "2024-09-02"
+- 输入"下下周二" → 必须返回 "target_date": "2024-09-02"
+
+警告：如果AI返回2024-08-20、2024-08-21或其他错误日期，这是严重错误！
+
+时间计算公式（强制执行）：
+今天是2024-08-18 (周一)
+本周：8月18日(周一) 到 8月24日(周日)
+下周：8月25日(周一) 到 8月31日(周日)
+下下周：9月1日(周一) 到 9月7日(周日)
+下周三：8月25日 + 2天 = 8月27日
+下下周二：9月1日 + 1天 = 9月2日
+
+AI必须按照这个计算返回正确日期！
+
+输入："周三9:00-11:00会议"  
+解析：本周三9:00-11:00（如果本周三未过）
+
+请严格按照以下JSON格式返回结果：
+{{
+  "target_date": "YYYY-MM-DD",
+  "start_time": "HH:MM",
+  "end_time": "HH:MM", 
+  "is_all_day": true/false,
+  "time_description": "解析说明",
+  "confidence": 0.95
+}}
+
+注意：
+- target_date必须是准确的日期，基于当前日期{current_date}计算
+- 如果是全天事件，start_time和end_time设为null
+- 如果是单个时间点，end_time设为start_time+1小时
+- confidence表示解析的置信度(0-1)
+- time_description用中文描述解析的逻辑
+"""
+        
+        if api_provider == 'dashscope':
+            headers = {
+                'Authorization': f'Bearer {api_key}',
+                'Content-Type': 'application/json'
+            }
+            
+            data = {
+                'model': text_model,
+                'messages': [
+                    {
+                        'role': 'system',
+                        'content': system_prompt
+                    },
+                    {
+                        'role': 'user',
+                        'content': f'请解析以下内容中的时间信息：{content}'
+                    }
+                ]
+            }
+            
+            response = requests.post(
+                'https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions',
+                headers=headers,
+                json=data,
+                timeout=15
+            )
+            
+            if response.status_code == 200:
+                result = response.json()
+                content_text = result['choices'][0]['message']['content'].strip()
+                return parse_time_result(content_text)
+        
+        elif api_provider == 'openrouter':
+            headers = {
+                'Authorization': f'Bearer {api_key}',
+                'Content-Type': 'application/json'
+            }
+            
+            data = {
+                'model': text_model,
+                'messages': [
+                    {
+                        'role': 'system',
+                        'content': system_prompt
+                    },
+                    {
+                        'role': 'user',
+                        'content': f'请解析以下内容中的时间信息：{content}'
+                    }
+                ]
+            }
+            
+            response = requests.post(
+                'https://openrouter.ai/api/v1/chat/completions',
+                headers=headers,
+                json=data,
+                timeout=15
+            )
+            
+            if response.status_code == 200:
+                result = response.json()
+                content_text = result['choices'][0]['message']['content'].strip()
+                return parse_time_result(content_text)
+    
+    except Exception as e:
+        print(f"AI时间解析API调用失败: {e}")
+        return None
+    
+    return None
+
+def parse_time_result(content_text):
+    """解析AI返回的时间解析结果"""
+    try:
+        # 尝试提取JSON
+        import re
+        json_match = re.search(r'\{[\s\S]*\}', content_text)
+        if json_match:
+            json_str = json_match.group()
+            result = json.loads(json_str)
+            return result
+        else:
+            print(f"无法从AI响应中提取JSON: {content_text}")
+            return None
+    except json.JSONDecodeError as e:
+        print(f"时间解析JSON解析失败: {content_text}")
+        return None
+
+@app.route('/api/debug-database', methods=['GET'])
+def debug_database():
+    """调试数据库状态 - 查看当前用户的所有内容"""
+    if 'user_id' not in session:
+        return jsonify({'error': '未登录'}), 401
+    
+    try:
+        conn = sqlite3.connect('memomate.db')
+        cursor = conn.cursor()
+        
+        # 获取当前用户的所有内容
+        cursor.execute('''
+            SELECT id, title, content, category, sub_category, due_date, due_time, 
+                   is_deleted, created_at, updated_at
+            FROM content 
+            WHERE user_id = ?
+            ORDER BY created_at DESC
+        ''', (session['user_id'],))
+        
+        all_content = cursor.fetchall()
+        
+        # 按分类统计
+        cursor.execute('''
+            SELECT category, COUNT(*) as count
+            FROM content 
+            WHERE user_id = ? AND (is_deleted IS NULL OR is_deleted = 0)
+            GROUP BY category
+        ''', (session['user_id'],))
+        
+        category_stats = cursor.fetchall()
+        
+        # 获取最近的5个待办事项
+        cursor.execute('''
+            SELECT id, title, content, sub_category, due_date, due_time, created_at
+            FROM content 
+            WHERE user_id = ? AND category = 'todo' AND (is_deleted IS NULL OR is_deleted = 0)
+            ORDER BY created_at DESC
+            LIMIT 5
+        ''', (session['user_id'],))
+        
+        recent_todos = cursor.fetchall()
+        
+        conn.close()
+        
+        return jsonify({
+            'user_id': session['user_id'],
+            'total_content_count': len(all_content),
+            'category_stats': [{'category': row[0], 'count': row[1]} for row in category_stats],
+            'recent_todos': [
+                {
+                    'id': row[0],
+                    'title': row[1],
+                    'content': row[2][:100] + '...' if len(row[2] or '') > 100 else row[2],
+                    'sub_category': row[3],
+                    'due_date': row[4],
+                    'due_time': row[5],
+                    'created_at': row[6]
+                } for row in recent_todos
+            ],
+            'all_content_preview': [
+                {
+                    'id': row[0],
+                    'title': row[1],
+                    'content': (row[2][:50] + '...' if len(row[2] or '') > 50 else row[2]),
+                    'category': row[3],
+                    'sub_category': row[4],
+                    'due_date': row[5],
+                    'due_time': row[6],
+                    'is_deleted': row[7],
+                    'created_at': row[8]
+                } for row in all_content[:20]  # 只显示最近20条
+            ]
+        })
+        
+    except Exception as e:
+        return jsonify({
+            'error': f'数据库调试失败: {str(e)}'
+        }), 500
+
+@app.route('/api/test-time-parse', methods=['POST'])
+def test_time_parse():
+    """测试AI时间解析功能"""
+    if 'user_id' not in session:
+        return jsonify({'error': '未登录'}), 401
+
+@app.route('/api/public-test-time-parse', methods=['POST'])
+def public_test_time_parse():
+    """公开的时间解析测试端点（无需登录）"""
+    
+    data = request.get_json()
+    content = data.get('content', '')
+    
+    if not content:
+        return jsonify({'error': '内容不能为空'}), 400
+    
+    try:
+        # 获取当前时间信息
+        current_time_info = get_current_time_info()
+        
+        # 使用统一的本地时间解析逻辑
+        parsed_date = calculate_relative_date_unified(content)
+        
+        # 如果没有解析到日期，默认使用今天
+        if not parsed_date:
+            parsed_date = current_time_info['date_only']
+        
+        # 中文数字转换功能
+        def convert_chinese_number(text):
+            """将中文数字转换为阿拉伯数字"""
+            chinese_nums = {
+                '零': '0', '一': '1', '二': '2', '三': '3', '四': '4', '五': '5',
+                '六': '6', '七': '7', '八': '8', '九': '9', '十': '10',
+                '十一': '11', '十二': '12'
+            }
+            
+            # 首先尝试直接替换
+            for chinese, arabic in chinese_nums.items():
+                text = text.replace(chinese, arabic)
+                
+            return text
+        
+        # 解析时间点
+        import re
+        parsed_time = None
+        
+        # 预处理：转换中文数字
+        content_converted = convert_chinese_number(content)
+        content_lower = content_converted.lower()
+        
+        time_patterns = [
+            # 明确的时间段指示 - 支持"点半"表达
+            (r'上午.*?(\d{1,2})点半', 'morning_half'),
+            (r'下午.*?(\d{1,2})点半', 'afternoon_half'),
+            (r'晚上.*?(\d{1,2})点半', 'evening_half'),
+            (r'凌晨.*?(\d{1,2})点半', 'early_morning_half'),
+            (r'中午.*?(\d{1,2})点半', 'noon_half'),
+            (r'上午.*?(\d{1,2})[:点]?(\d{1,2})?', 'morning'),
+            (r'下午.*?(\d{1,2})[:点]?(\d{1,2})?', 'afternoon'),
+            (r'晚上.*?(\d{1,2})[:点]?(\d{1,2})?', 'evening'),
+            (r'凌晨.*?(\d{1,2})[:点]?(\d{1,2})?', 'early_morning'),
+            (r'中午.*?(\d{1,2})[:点]?(\d{1,2})?', 'noon'),
+            # 24小时制时间
+            (r'(\d{1,2}):(\d{2})', 'exact'),
+            # 数字+点的形式，需要根据上下文判断
+            (r'(\d{1,2})点(?:(\d{1,2})分?)?', 'context_dependent')
+        ]
+        
+        for pattern, time_type in time_patterns:
+            matches = re.findall(pattern, content_lower)
+            if matches:
+                match = matches[0]
+                
+                if time_type == 'morning_half':
+                    # 上午X点半
+                    hour = int(match)
+                    minute = 30
+                    if hour == 12:  # 上午12点半是凌晨0点半
+                        hour = 0
+                    parsed_time = f"{hour:02d}:{minute:02d}"
+                    
+                elif time_type == 'morning':
+                    hour = int(match[0])
+                    minute = int(match[1]) if match[1] else 0
+                    if hour == 12:
+                        hour = 0
+                    parsed_time = f"{hour:02d}:{minute:02d}"
+                    
+                elif time_type == 'afternoon_half':
+                    # 下午X点半
+                    hour = int(match)
+                    minute = 30
+                    if hour < 12:  # 下午1-11点半需要+12
+                        hour += 12
+                    parsed_time = f"{hour:02d}:{minute:02d}"
+                    
+                elif time_type == 'afternoon':
+                    hour = int(match[0])
+                    minute = int(match[1]) if match[1] else 0
+                    if hour < 12:
+                        hour += 12
+                    parsed_time = f"{hour:02d}:{minute:02d}"
+                    
+                elif time_type == 'evening_half':
+                    # 晚上X点半
+                    hour = int(match)
+                    minute = 30
+                    if hour == 12:  # 晚上12点半是午夜0点半，不是中午12点半
+                        hour = 0
+                    elif hour < 12:  # 晚上1-11点半需要+12
+                        hour += 12
+                    parsed_time = f"{hour:02d}:{minute:02d}"
+                    
+                elif time_type == 'evening':
+                    hour = int(match[0])
+                    minute = int(match[1]) if match[1] else 0
+                    if hour == 12:  # 晚上12点是午夜，不是中午
+                        hour = 0
+                    elif hour < 12:
+                        hour += 12
+                    parsed_time = f"{hour:02d}:{minute:02d}"
+                    
+                elif time_type == 'early_morning_half':
+                    # 凌晨X点半
+                    hour = int(match)
+                    minute = 30
+                    if hour == 12:  # 凌晨12点半是午夜0点半
+                        hour = 0
+                    parsed_time = f"{hour:02d}:{minute:02d}"
+                    
+                elif time_type == 'early_morning':
+                    hour = int(match[0])
+                    minute = int(match[1]) if match[1] else 0
+                    if hour == 12:
+                        hour = 0
+                    parsed_time = f"{hour:02d}:{minute:02d}"
+                    
+                elif time_type == 'noon_half':
+                    # 中午X点半
+                    hour = int(match)
+                    minute = 30
+                    if hour != 12:  # 中午非12点半需要+12
+                        hour += 12
+                    parsed_time = f"{hour:02d}:{minute:02d}"
+                    
+                elif time_type == 'noon':
+                    hour = int(match[0])
+                    minute = int(match[1]) if match[1] else 0
+                    if hour != 12:
+                        hour += 12
+                    parsed_time = f"{hour:02d}:{minute:02d}"
+                    
+                elif time_type == 'exact':
+                    hour = int(match[0])
+                    minute = int(match[1])
+                    if hour > 23:
+                        hour = 23
+                    if minute > 59:
+                        minute = 59
+                    parsed_time = f"{hour:02d}:{minute:02d}"
+                    
+                elif time_type == 'context_dependent':
+                    hour = int(match[0])
+                    minute = int(match[1]) if match[1] else 0
+                    
+                    if hour >= 1 and hour <= 6:
+                        if '凌晨' in content_lower or '早上' in content_lower:
+                            pass
+                        else:
+                            hour += 12 if hour != 12 else 0
+                    elif hour >= 7 and hour <= 11:
+                        if '晚上' in content_lower or '下午' in content_lower:
+                            hour += 12
+                    elif hour == 12:
+                        if '晚上' in content_lower:
+                            hour = 0
+                        elif '中午' in content_lower:
+                            pass
+                    elif hour >= 13 and hour <= 23:
+                        pass
+                        
+                    parsed_time = f"{hour:02d}:{minute:02d}"
+                
+                break
+        
+        time_result = {
+            'target_date': parsed_date,
+            'start_time': parsed_time,
+            'end_time': None,
+            'is_all_day': parsed_time is None,
+            'time_description': f'本地解析: 日期={parsed_date}, 时间={parsed_time or "全天"}',
+            'confidence': 1.0
+        }
+        
+        return jsonify({
+            'input_content': content,
+            'current_time_info': {
+                'formatted_time': current_time_info['formatted_time'],
+                'date_only': current_time_info['date_only'],
+                'time_only': current_time_info['time_only'],
+                'weekday_cn': current_time_info['weekday_cn']
+            },
+            'ai_time_result': time_result,
+            'api_config': {
+                'provider': 'local',
+                'model': 'unified_time_logic',
+                'has_api_key': True
+            },
+            'success': bool(time_result)
+        })
+            
+    except Exception as e:
+        return jsonify({
+            'error': f'时间解析测试失败: {str(e)}',
+            'success': False
+        }), 500
 
 @app.route('/api/debug/classify', methods=['POST'])
 def debug_classify():
@@ -1362,6 +2369,188 @@ def debug_classify():
         'classification_result': classification,
         'database_time_string': get_current_time_str()
     })
+
+@app.route('/api/calendar/events', methods=['GET'])
+def get_calendar_events():
+    """优化的日历事件API - 批量获取指定日期范围的事件"""
+    if 'user_id' not in session:
+        return jsonify({'error': '未登录'}), 401
+    
+    # 获取参数
+    start_date = request.args.get('start_date')  # YYYY-MM-DD
+    end_date = request.args.get('end_date')      # YYYY-MM-DD
+    
+    if not start_date or not end_date:
+        return jsonify({'error': '缺少日期参数'}), 400
+    
+    try:
+        conn = sqlite3.connect('memomate.db')
+        cursor = conn.cursor()
+        
+        # 优化的查询：一次性获取指定日期范围内的所有相关事件
+        # 包括日历分类和待办事项分类的数据
+        query = '''
+            SELECT id, title, content, category, due_date, due_time, priority, 
+                   is_completed, created_at, updated_at, sub_category, tags
+            FROM content 
+            WHERE user_id = ? 
+            AND category IN ('calendar', 'todo')
+            AND (is_deleted IS NULL OR is_deleted = 0)
+            AND (
+                (due_date IS NOT NULL AND due_date BETWEEN ? AND ?) OR
+                (due_date IS NULL AND DATE(created_at) BETWEEN ? AND ?)
+            )
+            ORDER BY 
+                CASE WHEN due_date IS NOT NULL THEN due_date ELSE DATE(created_at) END,
+                CASE WHEN due_time IS NOT NULL THEN due_time ELSE '00:00' END
+        '''
+        
+        print(f"执行查询，用户ID: {session['user_id']}, 日期范围: {start_date} 到 {end_date}")
+        
+        cursor.execute(query, (
+            session['user_id'], 
+            start_date, end_date,
+            start_date, end_date
+        ))
+        
+        events = cursor.fetchall()
+        conn.close()
+        
+        # 按日期组织数据
+        events_by_date = {}
+        
+        print(f"开始处理 {len(events)} 个事件数据")
+        
+        for event in events:
+            try:
+                # 解析标签
+                tags = []
+                if event[11]:  # tags字段
+                    try:
+                        tags = json.loads(event[11])
+                    except json.JSONDecodeError:
+                        tags = []
+                
+                # 确定事件日期
+                event_date = event[4] if event[4] else event[8][:10]  # due_date或created_at的日期部分
+                
+                if event_date not in events_by_date:
+                    events_by_date[event_date] = []
+                
+                event_data = {
+                    'id': event[0],
+                    'title': event[1] or (event[2][:20] if event[2] else '无标题'),
+                    'content': event[2] or '',
+                    'category': event[3],
+                    'due_date': event[4],
+                    'due_time': event[5],
+                    'priority': event[6] if event[6] is not None else 1,
+                    'is_completed': bool(event[7]) if event[7] is not None else False,
+                    'created_at': event[8],
+                    'updated_at': event[9],
+                    'sub_category': event[10] or '',
+                    'tags': tags
+                }
+                
+                events_by_date[event_date].append(event_data)
+                print(f"事件 {event[0]} 分配到日期 {event_date}: {event_data['title']}")
+                
+            except (IndexError, TypeError) as e:
+                print(f"处理事件数据时出错: {e}, event: {event}")
+                continue
+        
+        print(f"按日期组织的事件数据: {events_by_date}")
+        
+        return jsonify({
+            'success': True,
+            'events_by_date': events_by_date,
+            'total_events': len(events),
+            'date_range': f"{start_date} 到 {end_date}"
+        })
+        
+    except Exception as e:
+        print(f"获取日历事件错误: {e}")
+        return jsonify({'error': '获取事件失败'}), 500
+
+@app.route('/api/calendar/add-event', methods=['POST'])
+def add_calendar_event():
+    """直接添加日历事件API（仅添加到日历，不创建待办事项）"""
+    if 'user_id' not in session:
+        return jsonify({'error': '未登录'}), 401
+    
+    data = request.get_json()
+    content = data.get('content', '').strip()
+    
+    if not content:
+        return jsonify({'error': '事件内容不能为空'}), 400
+    
+    try:
+        # 直接使用本地分类（避免AI分类创建待办事项）
+        classification = classify_content_local(content)
+        
+        # 强制分类为calendar，确保只创建日历事件
+        classification['category'] = 'calendar'
+        
+        # 如果没有解析到日期，默认为今天
+        if not classification.get('due_date'):
+            classification['due_date'] = datetime.now().strftime('%Y-%m-%d')
+        
+        conn = sqlite3.connect('memomate.db')
+        cursor = conn.cursor()
+        
+        # 获取当前时间
+        current_time = get_current_time_str()
+        
+        # 创建日历事件
+        cursor.execute('''
+            INSERT INTO content (
+                user_id, title, content, content_type, category, tags,
+                due_date, due_time, priority, is_encrypted, sub_category,
+                created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ''', (
+            session['user_id'],
+            classification.get('title', content[:20]),
+            content,
+            'text',
+            'calendar',  # 强制为calendar分类
+            json.dumps(classification.get('tags', [])),
+            classification.get('due_date'),
+            classification.get('due_time'),
+            classification.get('priority', 1),
+            0,  # 日历事件不加密
+            None,  # 日历事件不使用子分类
+            current_time,
+            current_time
+        ))
+        
+        content_id = cursor.lastrowid
+        conn.commit()
+        conn.close()
+        
+        # 返回详细信息给前端
+        return jsonify({
+            'success': True,
+            'content_id': content_id,
+            'event_data': {
+                'title': classification.get('title', content[:20]),
+                'content': content,
+                'due_date': classification.get('due_date'),
+                'due_time': classification.get('due_time'),
+                'is_all_day': classification.get('due_time') is None,
+                'priority': classification.get('priority', 1),
+                'tags': classification.get('tags', [])
+            },
+            'time_info': {
+                'parsed_date': classification.get('due_date'),
+                'parsed_time': classification.get('due_time'),
+                'description': f"日期: {classification.get('due_date')}, 时间: {classification.get('due_time') or '全天'}"
+            }
+        })
+        
+    except Exception as e:
+        print(f"添加日历事件错误: {e}")
+        return jsonify({'error': f'添加日历事件失败: {str(e)}'}), 500
 
 @app.route('/api/debug/todo-calendar-sync', methods=['GET'])
 def debug_todo_calendar_sync():
@@ -1609,12 +2798,48 @@ def soft_delete_content():
     if not row:
         conn.close()
         return jsonify({'error': '内容不存在'}), 404
+    
+    # 获取内容信息（字段索引基于数据库结构）
+    original_content = row[3]  # content字段
+    original_category = row[5]  # category字段
+    original_due_date = row[12] if len(row) > 12 else None  # due_date字段
+    original_due_time = row[13] if len(row) > 13 else None  # due_time字段
+    
     # 标记删除 - 使用统一的时间函数
     current_time = get_current_time_str()
     cursor.execute('''
         UPDATE content SET is_deleted = 1, deleted_at = ?, updated_at = ?
         WHERE id = ? AND user_id = ?
     ''', (current_time, current_time, content_id, session['user_id']))
+    
+    # 如果删除的是待办事项，同时查找并删除对应的日历事件
+    if original_category == 'todo' and original_content:
+        try:
+            # 查找相同内容的日历事件
+            search_conditions = ['user_id = ?', 'category = ?', 'content = ?', '(is_deleted IS NULL OR is_deleted = 0)']
+            search_params = [session['user_id'], 'calendar', original_content]
+            
+            # 如果有具体的截止日期，也作为匹配条件
+            if original_due_date:
+                search_conditions.append('due_date = ?')
+                search_params.append(original_due_date)
+            
+            search_sql = f"SELECT id FROM content WHERE {' AND '.join(search_conditions)}"
+            cursor.execute(search_sql, search_params)
+            calendar_events = cursor.fetchall()
+            
+            # 删除找到的对应日历事件
+            if calendar_events:
+                for calendar_row in calendar_events:
+                    calendar_id = calendar_row[0]
+                    cursor.execute('''
+                        UPDATE content SET is_deleted = 1, deleted_at = ?, updated_at = ?
+                        WHERE id = ? AND user_id = ?
+                    ''', (current_time, current_time, calendar_id, session['user_id']))
+                    print(f"同步删除日历事件: {calendar_id}")
+        except Exception as e:
+            print(f"同步删除日历事件时出错: {e}")
+            # 即使日历同步删除失败，也不影响主要的删除操作
     # 备份快照
     try:
         colnames = [d[1] for d in sqlite3.connect('memomate.db').execute('PRAGMA table_info(content)')]
@@ -1671,6 +2896,36 @@ def restore_all_recycle_bin():
     cursor = conn.cursor()
     # 使用统一的时间函数
     current_time = get_current_time_str()
+    
+    # 获取所有已删除的待办事项，以便同步恢复对应的日历事件
+    try:
+        cursor.execute('''
+            SELECT id, content, due_date FROM content 
+            WHERE user_id = ? AND category = 'todo' AND is_deleted = 1
+        ''', (session['user_id'],))
+        deleted_todos = cursor.fetchall()
+        
+        # 为每个待办事项查找并恢复对应的日历事件
+        for todo_id, todo_content, todo_due_date in deleted_todos:
+            search_conditions = ['user_id = ?', 'category = ?', 'content = ?', 'is_deleted = 1']
+            search_params = [session['user_id'], 'calendar', todo_content]
+            
+            if todo_due_date:
+                search_conditions.append('due_date = ?')
+                search_params.append(todo_due_date)
+            
+            search_sql = f"SELECT id FROM content WHERE {' AND '.join(search_conditions)}"
+            cursor.execute(search_sql, search_params)
+            calendar_events = cursor.fetchall()
+            
+            # 同步恢复对应的日历事件
+            for calendar_row in calendar_events:
+                calendar_id = calendar_row[0]
+                print(f"批量恢复时同步恢复日历事件: {calendar_id}")
+    except Exception as e:
+        print(f"批量恢复时同步恢复日历事件出错: {e}")
+    
+    # 恢复所有已删除的内容
     cursor.execute('UPDATE content SET is_deleted = 0, deleted_at = NULL, updated_at = ? WHERE user_id = ? AND (is_deleted = 1)', (current_time, session['user_id']))
     cursor.execute('DELETE FROM recycle_bin WHERE user_id = ?', (session['user_id'],))
     conn.commit()
@@ -1691,6 +2946,44 @@ def restore_selected():
     cursor = conn.cursor()
     # 使用统一的时间函数
     current_time = get_current_time_str()
+    
+    # 在恢复之前，获取要恢复的内容信息，以便同步恢复对应的日历事件
+    for content_id in content_ids:
+        try:
+            # 获取内容信息
+            cursor.execute('SELECT content, category, due_date FROM content WHERE id = ? AND user_id = ?', 
+                         (content_id, session['user_id']))
+            row = cursor.fetchone()
+            
+            if row and row[1] == 'todo':  # 如果是待办事项
+                original_content = row[0]
+                original_due_date = row[2] if len(row) > 2 else None
+                
+                # 查找对应的已删除日历事件
+                search_conditions = ['user_id = ?', 'category = ?', 'content = ?', 'is_deleted = 1']
+                search_params = [session['user_id'], 'calendar', original_content]
+                
+                if original_due_date:
+                    search_conditions.append('due_date = ?')
+                    search_params.append(original_due_date)
+                
+                search_sql = f"SELECT id FROM content WHERE {' AND '.join(search_conditions)}"
+                cursor.execute(search_sql, search_params)
+                calendar_events = cursor.fetchall()
+                
+                # 同步恢复对应的日历事件
+                for calendar_row in calendar_events:
+                    calendar_id = calendar_row[0]
+                    cursor.execute('''
+                        UPDATE content SET is_deleted = 0, deleted_at = NULL, updated_at = ?
+                        WHERE id = ? AND user_id = ?
+                    ''', (current_time, calendar_id, session['user_id']))
+                    print(f"同步恢复日历事件: {calendar_id}")
+        except Exception as e:
+            print(f"同步恢复日历事件时出错: {e}")
+            # 即使日历同步恢复失败，也不影响主要的恢复操作
+    
+    # 恢复选中的内容
     cursor.execute(f'UPDATE content SET is_deleted = 0, deleted_at = NULL, updated_at = ? WHERE id IN ({placeholders}) AND user_id = ?', [current_time] + params)
     cursor.execute(f'DELETE FROM recycle_bin WHERE content_id IN ({placeholders}) AND user_id = ?', params)
     conn.commit()
@@ -1767,21 +3060,82 @@ def toggle_todo():
     conn = sqlite3.connect('memomate.db')
     cursor = conn.cursor()
     
-    # 使用统一的时间函数
-    current_time = get_current_time_str()
-    cursor.execute('''
-        UPDATE content 
-        SET is_completed = ?, updated_at = ?
-        WHERE id = ? AND user_id = ?
-    ''', (is_completed, current_time, content_id, session['user_id']))
-    
-    if cursor.rowcount > 0:
-        conn.commit()
+    try:
+        # 首先获取当前记录的信息
+        cursor.execute('''
+            SELECT content, due_date, due_time, category
+            FROM content 
+            WHERE id = ? AND user_id = ?
+        ''', (content_id, session['user_id']))
+        
+        record = cursor.fetchone()
+        if not record:
+            conn.close()
+            return jsonify({'error': '记录不存在'}), 404
+        
+        content_text, due_date, due_time, category = record
+        
+        # 使用统一的时间函数
+        current_time = get_current_time_str()
+        
+        # 🔥 关键修复：同步更新所有相同内容的记录（待办事项和日历事项）
+        # 更新当前记录
+        cursor.execute('''
+            UPDATE content 
+            SET is_completed = ?, updated_at = ?
+            WHERE id = ? AND user_id = ?
+        ''', (is_completed, current_time, content_id, session['user_id']))
+        
+        updated_count = cursor.rowcount
+        
+        # 🆕 同步更新相关记录（相同内容、相同日期时间的其他分类记录）
+        if due_date and due_time:
+            # 如果有日期和时间，更新所有相同内容、日期、时间的记录
+            cursor.execute('''
+                UPDATE content 
+                SET is_completed = ?, updated_at = ?
+                WHERE user_id = ? AND content = ? AND due_date = ? AND due_time = ? 
+                AND id != ? AND (is_deleted IS NULL OR is_deleted = 0)
+            ''', (is_completed, current_time, session['user_id'], content_text, due_date, due_time, content_id))
+            sync_count = cursor.rowcount
+        elif due_date:
+            # 如果只有日期，更新所有相同内容、日期的记录
+            cursor.execute('''
+                UPDATE content 
+                SET is_completed = ?, updated_at = ?
+                WHERE user_id = ? AND content = ? AND due_date = ? 
+                AND id != ? AND (is_deleted IS NULL OR is_deleted = 0)
+            ''', (is_completed, current_time, session['user_id'], content_text, due_date, content_id))
+            sync_count = cursor.rowcount
+        else:
+            # 如果没有日期，更新所有相同内容的记录（谨慎处理）
+            cursor.execute('''
+                UPDATE content 
+                SET is_completed = ?, updated_at = ?
+                WHERE user_id = ? AND content = ? 
+                AND id != ? AND (is_deleted IS NULL OR is_deleted = 0)
+                AND due_date IS NULL AND due_time IS NULL
+            ''', (is_completed, current_time, session['user_id'], content_text, content_id))
+            sync_count = cursor.rowcount
+        
+        if updated_count > 0:
+            conn.commit()
+            print(f"✅ 完成状态同步: 主记录更新={updated_count}, 同步记录更新={sync_count}")
+            conn.close()
+            return jsonify({
+                'success': True, 
+                'updated_count': updated_count,
+                'synced_count': sync_count,
+                'message': f'已更新 {updated_count + sync_count} 条相关记录'
+            })
+        else:
+            conn.close()
+            return jsonify({'error': '操作失败'}), 400
+            
+    except Exception as e:
+        print(f"❌ 切换完成状态出错: {e}")
         conn.close()
-        return jsonify({'success': True})
-    else:
-        conn.close()
-        return jsonify({'error': '操作失败'}), 400
+        return jsonify({'error': f'操作失败: {str(e)}'}), 500
 
 @app.route('/api/content/<int:content_id>', methods=['GET'])
 def get_content_by_id(content_id):
@@ -2757,6 +4111,8 @@ def view_shared_files(share_id):
     cursor = conn.cursor()
     
     try:
+        print(f"[分享访问] 访问分享ID: {share_id}")
+        
         # 获取分享信息
         cursor.execute('''
             SELECT user_id, expires_at, is_active
@@ -2765,7 +4121,10 @@ def view_shared_files(share_id):
         ''', (share_id,))
         
         share_info = cursor.fetchone()
+        print(f"[分享访问] 查询分享信息结果: {share_info}")
+        
         if not share_info:
+            print(f"[分享访问] 错误: 分享链接不存在 - {share_id}")
             return render_template('error.html', error_message='分享链接不存在'), 404
         
         user_id, expires_at, is_active = share_info
@@ -2790,12 +4149,17 @@ def view_shared_files(share_id):
         ''', (share_id,))
         
         file_ids_data = cursor.fetchone()
+        print(f"[分享访问] 文件IDs查询结果: {file_ids_data}")
+        
         if not file_ids_data:
+            print(f"[分享访问] 错误: 分享数据损坏 - 没有找到文件IDs")
             return render_template('error.html', error_message='分享数据损坏'), 404
         
         try:
             file_ids = json.loads(file_ids_data[0])
-        except json.JSONDecodeError:
+            print(f"[分享访问] 解析的文件IDs: {file_ids}")
+        except json.JSONDecodeError as e:
+            print(f"[分享访问] 错误: JSON解析失败 - {e}")
             return render_template('error.html', error_message='分享数据格式错误'), 404
         
         # 获取文件详情
