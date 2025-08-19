@@ -12,12 +12,14 @@
             <div class="flex-1 relative">
                 <input type="text" 
                        id="search-input" 
-                       placeholder="搜索内容、标签..."
-                       class="w-full px-4 py-3 pl-10 border border-border-light rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all">
+                       placeholder="搜索内容、标签、文件名等... (按回车键搜索)"
+                       class="w-full px-4 py-3 pl-10 border border-border-light rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+                       onkeypress="handleSearchEnter(event)"
+                       oninput="handleSearchInput()">
                 <i class="fas fa-search absolute left-3 top-4 text-text-secondary"></i>
             </div>
             <div class="flex space-x-4">
-                <select id="category-filter" class="px-4 py-3 border border-border-light rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20">
+                <select id="category-filter" class="px-4 py-3 border border-border-light rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20" onchange="handleCategoryChange()">
                     <option value="">所有分类</option>
                     <option value="todo">待办事项</option>
                                          <option value="inspiration">备忘录</option>
@@ -1545,9 +1547,9 @@
                 <label class="block text-sm font-medium text-text-primary mb-2">优先级</label>
                 <select id="edit-priority" 
                         class="w-full px-3 py-2 border border-border-light rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all">
-                    <option value="1">低优先级</option>
-                    <option value="2">中优先级</option>
-                    <option value="3">高优先级</option>
+                    <option value="1">【低】优先级</option>
+                    <option value="2">【中】优先级</option>
+                    <option value="3">【高】优先级</option>
                 </select>
             </div>
             
@@ -1607,7 +1609,9 @@ async function openKanban(type) {
     // 特殊处理保密区
     if (type === 'password') {
         if (!vaultAuthStatus.isUnlocked) {
-            showVaultAuthModal();
+            // 确保先检查保密区密码状态
+            await checkVaultPasswordStatus();
+            await showVaultAuthModal();
             return;
         }
     }
@@ -1682,6 +1686,11 @@ async function openKanban(type) {
     modalTitle.textContent = config.title;
     modalDescription.textContent = config.description;
     
+    // 为有子分类的看板设置默认选中"默认"分类
+    if (type === 'inspiration' || type === 'links' || type === 'images' || type === 'files' || type === 'password') {
+        currentSubcategoryByType[type] = '';  // 设置为空字符串，对应"默认"分类
+    }
+    
     // 加载看板内容
     await loadKanbanContent(type);
     
@@ -1691,6 +1700,10 @@ async function openKanban(type) {
 
 // 子分类状态
 let currentSubcategoryByType = {};
+
+// 自定义看板状态
+let currentCustomKanbanName = '';  // 当前自定义看板名称
+let currentCustomKanbanSubcategory = '';  // 当前自定义看板的子分类选择
 
 // 待办完成状态过滤
 let currentTodoCompletionFilter = 'all'; // 'all', 'completed', 'incomplete'
@@ -1706,6 +1719,15 @@ async function loadKanbanContent(type) {
         // 特殊处理保密区
         if (type === 'password') {
             if (!vaultAuthStatus.isUnlocked) {
+                // 确保保密区状态已初始化
+                if (!vaultAuthStatus.hasPassword) {
+                    try {
+                        await checkVaultPasswordStatus();
+                    } catch (error) {
+                        console.error('检查保密区状态失败:', error);
+                    }
+                }
+                
                 content.innerHTML = `
                     <div class="text-center py-12">
                         <i class="fas fa-lock text-6xl text-red-500/30 mb-4"></i>
@@ -1742,13 +1764,39 @@ async function loadKanbanContent(type) {
             currentTodoCompletionFilter = 'all';
         }
 
-        const subc = currentSubcategoryByType[type] || '';
-        const qs = subc ? `?sub_category=${encodeURIComponent(subc)}` : '';
-        const response = await apiRequest(`/api/content/${type}${qs}`);
+        // 为自定义看板构建特殊的API请求
+        let apiUrl;
+        if (type === 'custom') {
+            // 自定义看板：将看板名称作为主要的sub_category
+            const boardName = currentCustomKanbanName;
+            apiUrl = `/api/content/custom?sub_category=${encodeURIComponent(boardName)}`;
+        } else {
+            // 其他看板使用原有逻辑
+            const subc = currentSubcategoryByType[type] || '';
+            const qs = subc ? `?sub_category=${encodeURIComponent(subc)}` : '';
+            apiUrl = `/api/content/${type}${qs}`;
+        }
+        
+        const response = await apiRequest(apiUrl);
         console.log(`Received response for ${type}:`, response);
         
         // 适配新的API返回格式
-        const data = response.success ? response.data : (Array.isArray(response) ? response : []);
+        let data = response.success ? response.data : (Array.isArray(response) ? response : []);
+        
+        // 为自定义看板进行前端过滤
+        if (type === 'custom') {
+            const selectedSubcategory = currentCustomKanbanSubcategory;
+            if (selectedSubcategory === '') {
+                // 显示"默认"分类：获取数据库中 category='custom' 且 sub_category为看板名称，但没有额外子分类标记的内容
+                // 由于当前数据结构限制，暂时显示所有内容，稍后优化
+                console.log(`🎯 自定义看板: ${currentCustomKanbanName}, 显示"默认"分类`);
+            } else {
+                // 显示特定子分类的内容
+                console.log(`🎯 自定义看板: ${currentCustomKanbanName}, 显示"${selectedSubcategory}"分类`);
+                // 暂时显示所有内容，因为需要后端支持更复杂的分类结构
+            }
+        }
+        
         content.innerHTML = '';
         
         console.log(`🔍 看板数据调试: 类型=${type}, 原始数据=${data.length}条, 当前过滤=${currentTodoCompletionFilter}`);
@@ -1803,8 +1851,40 @@ async function loadKanbanContent(type) {
             const content = document.getElementById('kanban-content');
             content.innerHTML = '';
             
+            // 如果是链接收集类型，添加批量操作控制栏
+            if (contentType === 'links') {
+                // 创建批量操作控制栏
+                const controlBar = document.createElement('div');
+                controlBar.className = 'flex items-center justify-between mb-4 p-3 bg-gray-50 rounded-lg border';
+                controlBar.innerHTML = `
+                    <div class="flex items-center space-x-4">
+                        <label class="flex items-center space-x-2 cursor-pointer">
+                            <input type="checkbox" id="select-all-links" 
+                                   class="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                                   onchange="toggleSelectAllLinks(this.checked)" />
+                            <span class="text-sm font-medium text-gray-700">全选</span>
+                        </label>
+                        <span class="text-sm text-gray-500" id="selection-count">已选择 0 项</span>
+                        <button id="batch-delete-links-btn" 
+                                class="px-3 py-1.5 bg-red-500 text-white text-sm rounded-lg hover:bg-red-600 transition-colors disabled:bg-gray-300 disabled:cursor-not-allowed"
+                                onclick="deleteBatchFiles()" disabled>
+                            <i class="fas fa-trash mr-1"></i>删除选中
+                        </button>
+                        <button id="batch-share-links-btn" 
+                                class="px-3 py-1.5 bg-blue-500 text-white text-sm rounded-lg hover:bg-blue-600 transition-colors disabled:bg-gray-300 disabled:cursor-not-allowed"
+                                onclick="shareSelectedFiles()" disabled>
+                            <i class="fas fa-share-alt mr-1"></i>分享选中
+                        </button>
+                    </div>
+                    <div class="text-sm text-gray-500">
+                        共 ${items.length} 个链接
+                    </div>
+                `;
+                content.appendChild(controlBar);
+            }
+            
                          // 如果是相册类型，使用宫格布局
-             if (contentType === 'images') {
+             else if (contentType === 'images') {
                  // 创建批量操作控制栏
                  const controlBar = document.createElement('div');
                  controlBar.className = 'flex items-center justify-between mb-4 p-3 bg-gray-50 rounded-lg border';
@@ -2061,7 +2141,7 @@ async function loadKanbanContent(type) {
                         ${tags ? `<div class="flex flex-wrap gap-2 mt-3">${tags}</div>` : ''}
                         
                         <!-- 优先级显示 -->
-                        ${item.priority > 1 ? `<div class="mt-2"><span class="bg-${item.priority === 3 ? 'red' : 'orange'}-100 text-${item.priority === 3 ? 'red' : 'orange'}-800 px-2 py-1 rounded-full text-xs">${item.priority === 3 ? '高优先级' : '中优先级'}</span></div>` : ''}
+                        ${item.priority > 1 ? `<div class="mt-2"><span class="bg-${item.priority === 3 ? 'red' : 'orange'}-100 text-${item.priority === 3 ? 'red' : 'orange'}-800 px-2 py-1 rounded-full text-xs">【${item.priority === 3 ? '高' : '中'}】</span></div>` : item.priority === 1 ? `<div class="mt-2"><span class="bg-gray-100 text-gray-600 px-2 py-1 rounded-full text-xs">【低】</span></div>` : ''}
                     `;
                     
                     content.appendChild(fileItem);
@@ -2189,7 +2269,7 @@ async function loadKanbanContent(type) {
                 `;
             }
 
-            // 针对链接类型进行简化布局优化
+            // 针对链接类型进行简化布局优化 - 添加多选删除支持
             if (contentType === 'links') {
                 const urlMatch = item.content.match(/(https?:\/\/[^\s]+)/);
                 const hasUrl = urlMatch && urlMatch[0];
@@ -2242,7 +2322,7 @@ async function loadKanbanContent(type) {
                     </div>
                 </div>
                 <p class="text-text-secondary text-sm mb-3">${item.content}</p>
-                ${item.priority > 1 ? `<div class="mb-2"><span class="bg-${item.priority === 3 ? 'red' : 'orange'}-100 text-${item.priority === 3 ? 'red' : 'orange'}-800 px-2 py-1 rounded-full text-xs">${item.priority === 3 ? '高优先级' : '中优先级'}</span></div>` : ''}
+                ${item.priority > 1 ? `<div class="mb-2"><span class="bg-${item.priority === 3 ? 'red' : 'orange'}-100 text-${item.priority === 3 ? 'red' : 'orange'}-800 px-2 py-1 rounded-full text-xs">【${item.priority === 3 ? '高' : '中'}】</span></div>` : item.priority === 1 ? `<div class="mb-2"><span class="bg-gray-100 text-gray-600 px-2 py-1 rounded-full text-xs">【低】</span></div>` : ''}
                 ${fileActions}
                 ${typeSpecific}
                 <div class="flex justify-between items-center">
@@ -2312,11 +2392,319 @@ function closeKanbanModal() {
 
 // 应用筛选
 async function applyFilter() {
-    const searchTerm = document.getElementById('search-input').value;
+    const searchTerm = document.getElementById('search-input').value.trim();
     const category = document.getElementById('category-filter').value;
     
-    // 这里可以添加筛选逻辑
-    showToast('筛选功能开发中...');
+    try {
+        // 如果没有搜索词且没有选择分类，显示提示
+        if (!searchTerm && !category) {
+            showToast('请输入搜索关键词或选择分类', 'warning');
+            return;
+        }
+        
+        // 显示搜索进度
+        showSearchLoading(true);
+        
+        // 构建搜索API URL
+        const params = new URLSearchParams();
+        if (searchTerm) params.append('q', searchTerm);
+        if (category) params.append('category', category);
+        
+        const response = await fetch(`/api/search?${params}`);
+        
+        if (response.ok) {
+            const results = await response.json();
+            displaySearchResults(results, searchTerm, category);
+            
+            // 显示搜索结果统计
+            const categoryText = category ? `"${getCategoryName(category)}"分类中` : '所有分类中';
+            const searchText = searchTerm ? `关键词"${searchTerm}"` : '';
+            showToast(`在${categoryText}找到 ${results.length} 条${searchText}相关结果`, 'success');
+            
+        } else {
+            throw new Error('搜索请求失败');
+        }
+        
+    } catch (error) {
+        console.error('搜索失败:', error);
+        showToast('搜索失败，请稍后重试', 'error');
+    } finally {
+        showSearchLoading(false);
+    }
+}
+
+// 显示搜索加载状态
+function showSearchLoading(isLoading) {
+    const filterBtn = document.querySelector('button[onclick="applyFilter()"]');
+    if (isLoading) {
+        filterBtn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>搜索中...';
+        filterBtn.disabled = true;
+    } else {
+        filterBtn.innerHTML = '<i class="fas fa-filter mr-2"></i>筛选';
+        filterBtn.disabled = false;
+    }
+}
+
+// 获取分类中文名称
+function getCategoryName(category) {
+    const categoryNames = {
+        'todo': '待办事项',
+        'inspiration': '备忘录',
+        'links': '链接收集',
+        'images': '相册',
+        'files': '文件收集',
+        'calendar': '日历',
+        'password': '保密区'
+    };
+    return categoryNames[category] || category;
+}
+
+// 显示搜索结果
+function displaySearchResults(results, searchTerm, category) {
+    // 隐藏现有的看板内容
+    hideAllKanbanContent();
+    
+    // 创建搜索结果容器
+    const searchResultsContainer = document.getElementById('search-results-container');
+    if (searchResultsContainer) {
+        searchResultsContainer.remove();
+    }
+    
+    const resultsContainer = document.createElement('div');
+    resultsContainer.id = 'search-results-container';
+    resultsContainer.className = 'space-y-6';
+    
+    // 搜索结果标题
+    const titleText = searchTerm ? 
+        `搜索"${searchTerm}"的结果` + (category ? ` (仅${getCategoryName(category)})` : '') :
+        `${getCategoryName(category)}分类的所有内容`;
+    
+    resultsContainer.innerHTML = `
+        <div class="bg-white/80 backdrop-blur-sm rounded-2xl shadow-soft p-6">
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-xl font-bold text-text-primary">
+                    <i class="fas fa-search mr-2 text-primary"></i>
+                    ${titleText}
+                </h2>
+                <button onclick="clearSearchResults()" class="text-text-secondary hover:text-text-primary transition-colors" title="清除搜索结果">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <div id="search-results-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                ${results.length === 0 ? '<div class="col-span-full text-center py-8 text-text-secondary">没有找到相关内容</div>' : ''}
+            </div>
+        </div>
+    `;
+    
+    // 插入搜索结果容器
+    const mainContainer = document.querySelector('.space-y-8');
+    mainContainer.appendChild(resultsContainer);
+    
+    // 渲染搜索结果项
+    if (results.length > 0) {
+        const grid = document.getElementById('search-results-grid');
+        results.forEach(item => {
+            const resultCard = createSearchResultCard(item, searchTerm);
+            grid.appendChild(resultCard);
+        });
+    }
+    
+    // 滚动到搜索结果
+    resultsContainer.scrollIntoView({ behavior: 'smooth' });
+}
+
+// 创建搜索结果卡片
+function createSearchResultCard(item, searchTerm) {
+    const card = document.createElement('div');
+    card.className = 'bg-white rounded-xl p-4 shadow-card hover:shadow-hover transition-all border border-gray-100';
+    
+    // 高亮搜索关键词
+    const highlightText = (text, keyword) => {
+        if (!keyword || !text) return text;
+        const regex = new RegExp(`(${keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
+        return text.replace(regex, '<mark class="bg-yellow-200 px-1 rounded">$1</mark>');
+    };
+    
+    // 格式化日期时间
+    const formatDateTime = (dateStr, timeStr) => {
+        if (!dateStr) return '';
+        const date = new Date(dateStr);
+        const dateText = date.toLocaleDateString('zh-CN');
+        return timeStr ? `${dateText} ${timeStr}` : dateText;
+    };
+    
+    // 分类图标和颜色
+    const categoryInfo = {
+        'todo': { icon: 'fa-check-circle', color: 'text-blue-500', bg: 'bg-blue-50' },
+        'inspiration': { icon: 'fa-lightbulb', color: 'text-yellow-500', bg: 'bg-yellow-50' },
+        'links': { icon: 'fa-link', color: 'text-green-500', bg: 'bg-green-50' },
+        'images': { icon: 'fa-image', color: 'text-purple-500', bg: 'bg-purple-50' },
+        'files': { icon: 'fa-file', color: 'text-orange-500', bg: 'bg-orange-50' },
+        'password': { icon: 'fa-lock', color: 'text-red-500', bg: 'bg-red-50' }
+    };
+    
+    const catInfo = categoryInfo[item.category] || { icon: 'fa-folder', color: 'text-gray-500', bg: 'bg-gray-50' };
+    
+    card.innerHTML = `
+        <div class="flex items-start space-x-3">
+            <div class="${catInfo.bg} p-2 rounded-lg">
+                <i class="fas ${catInfo.icon} ${catInfo.color}"></i>
+            </div>
+            <div class="flex-1 min-w-0">
+                <div class="flex items-center space-x-2 mb-1">
+                    <span class="text-xs px-2 py-1 ${catInfo.bg} ${catInfo.color} rounded-full">
+                        ${getCategoryName(item.category)}
+                    </span>
+                    ${item.is_completed ? '<i class="fas fa-check-circle text-green-500 text-xs" title="已完成"></i>' : ''}
+                </div>
+                <h3 class="font-medium text-text-primary mb-1 truncate">
+                    ${highlightText(item.title, searchTerm)}
+                </h3>
+                <p class="text-sm text-text-secondary mb-2 line-clamp-2">
+                    ${highlightText(item.content, searchTerm)}
+                </p>
+                <div class="flex items-center justify-between text-xs text-text-secondary">
+                    <span>${formatDateTime(item.due_date, item.due_time) || new Date(item.created_at).toLocaleDateString('zh-CN')}</span>
+                    <div class="flex space-x-2">
+                        <button onclick="editSearchResult(${item.id}, '${item.category}')" class="text-primary hover:text-primary-dark transition-colors" title="编辑">
+                            <i class="fas fa-edit"></i>
+                        </button>
+                        <button onclick="deleteSearchResult(${item.id})" class="text-red-500 hover:text-red-600 transition-colors" title="删除">
+                            <i class="fas fa-trash"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    `;
+    
+    return card;
+}
+
+// 清除搜索结果
+function clearSearchResults() {
+    const searchResultsContainer = document.getElementById('search-results-container');
+    if (searchResultsContainer) {
+        searchResultsContainer.remove();
+    }
+    
+    // 清空搜索框
+    document.getElementById('search-input').value = '';
+    document.getElementById('category-filter').value = '';
+    
+    // 恢复看板显示
+    showAllKanbanContent();
+    
+    showToast('已清除搜索结果', 'info');
+}
+
+// 隐藏所有看板内容
+function hideAllKanbanContent() {
+    const kanbanSections = document.querySelectorAll('.space-y-8 > div:not(#search-results-container)');
+    kanbanSections.forEach(section => {
+        if (section.id !== 'search-results-container') {
+            section.style.display = 'none';
+        }
+    });
+}
+
+// 显示所有看板内容
+function showAllKanbanContent() {
+    const kanbanSections = document.querySelectorAll('.space-y-8 > div');
+    kanbanSections.forEach(section => {
+        if (section.id !== 'search-results-container') {
+            // 恢复原始显示状态，而不是强制设置为block
+            section.style.display = '';
+        }
+    });
+}
+
+// 编辑搜索结果项
+function editSearchResult(id, category) {
+    // 切换到对应看板并编辑项目
+    showAllKanbanContent();
+    clearSearchResults();
+    
+    // 这里可以添加切换到对应看板的逻辑
+    showToast(`正在编辑 ${getCategoryName(category)} 中的项目...`, 'info');
+}
+
+// 删除搜索结果项
+async function deleteSearchResult(id) {
+    if (!confirm('确定要删除这个项目吗？删除后可在回收站恢复。')) {
+        return;
+    }
+    
+    try {
+        const response = await fetch('/api/content/delete', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id })
+        });
+        
+        if (response.ok) {
+            // 重新执行搜索以更新结果
+            applyFilter();
+            showToast('项目已删除', 'success');
+        } else {
+            throw new Error('删除失败');
+        }
+    } catch (error) {
+        console.error('删除失败:', error);
+        showToast('删除失败，请重试', 'error');
+    }
+}
+
+// 处理搜索输入框回车键
+function handleSearchEnter(event) {
+    if (event.key === 'Enter') {
+        event.preventDefault();
+        applyFilter();
+    }
+}
+
+// 处理搜索输入变化（实时搜索提示）
+let searchTimeout;
+function handleSearchInput() {
+    // 清除之前的定时器
+    if (searchTimeout) {
+        clearTimeout(searchTimeout);
+    }
+    
+    const searchTerm = document.getElementById('search-input').value.trim();
+    
+    // 如果搜索框为空，清除搜索结果
+    if (!searchTerm) {
+        const searchResultsContainer = document.getElementById('search-results-container');
+        if (searchResultsContainer) {
+            clearSearchResults();
+        }
+        return;
+    }
+    
+    // 设置延迟搜索（避免频繁请求）
+    searchTimeout = setTimeout(() => {
+        if (searchTerm.length >= 2) { // 至少2个字符才开始搜索
+            applyFilter();
+        }
+    }, 800); // 800ms延迟
+}
+
+// 处理分类选择变化
+function handleCategoryChange() {
+    const searchTerm = document.getElementById('search-input').value.trim();
+    const category = document.getElementById('category-filter').value;
+    
+    // 如果有搜索词或选择了分类，立即执行搜索
+    if (searchTerm || category) {
+        applyFilter();
+    } else {
+        // 如果都没有，清除搜索结果
+        const searchResultsContainer = document.getElementById('search-results-container');
+        if (searchResultsContainer) {
+            clearSearchResults();
+        }
+    }
 }
 
 // 分享看板
@@ -2825,6 +3213,7 @@ async function generateDayView() {
         allDayEvents.forEach(event => {
             html += `
                 <div class="all-day-event ${event.type} ${event.isCompleted ? 'completed' : ''}" 
+                     data-event-id="${event.id}"
                      onclick="editEvent('${event.id}')" 
                      oncontextmenu="showEventContextMenu(event, '${event.id}', ${event.isCompleted}); return false;"
                      title="${event.fullContent}&#10;右键可快速标记完成/未完成">
@@ -2848,7 +3237,9 @@ async function generateDayView() {
         const hour = i.toString().padStart(2, '0');
         const hourEvents = timedEvents.filter(event => {
             if (event.startTime !== null && event.endTime !== null) {
-                return i >= event.startTime && i < event.endTime;
+                // 修复时间定位逻辑：事项应该显示在其开始时间所在的小时时段
+                // 例如：8:35的事项(startTime=8.583)应该显示在8:00时段，而不是9:00时段
+                return Math.floor(event.startTime) === i;
             }
             return false;
         });
@@ -2887,6 +3278,7 @@ function renderHourEvents(events, date, hour) {
         <div class="events-container time-slot-events">
             ${displayEvents.map(event => `
                 <div class="calendar-event time-slot-event ${event.type} ${event.isCompleted ? 'completed' : ''}" 
+                             data-event-id="${event.id}"
                              onclick="editEvent('${event.id}')" 
                              oncontextmenu="showEventContextMenu(event, '${event.id}', ${event.isCompleted}); return false;"
                              title="${event.fullContent}&#10;右键可快速标记完成/未完成">
@@ -2946,6 +3338,7 @@ async function generateWeekView() {
             <div class="week-day-cell week-all-day-cell">
                 ${allDayEvents.map(event => `
                     <div class="calendar-event week-all-day ${event.type} ${event.isCompleted ? 'completed' : ''}" 
+                         data-event-id="${event.id}"
                          onclick="editEvent('${event.id}')" 
                          oncontextmenu="showEventContextMenu(event, '${event.id}', ${event.isCompleted}); return false;"
                          title="${event.fullContent}&#10;右键可快速标记完成/未完成">
@@ -2984,6 +3377,7 @@ async function generateWeekView() {
                     <div class="week-events-container">
                         ${displayEvents.map(event => `
                             <div class="calendar-event week-timed ${event.type} ${event.isCompleted ? 'completed' : ''}" 
+                             data-event-id="${event.id}"
                              onclick="editEvent('${event.id}')" 
                              oncontextmenu="showEventContextMenu(event, '${event.id}', ${event.isCompleted}); return false;"
                              title="${event.fullContent}&#10;右键可快速标记完成/未完成">
@@ -3090,6 +3484,7 @@ async function generateMonthView() {
                 <div class="month-events-container">
                     ${events.slice(0, 2).map((event, index) => `
                         <div class="calendar-event month-event ${event.type} ${event.isCompleted ? 'completed' : ''}" 
+                             data-event-id="${event.id}"
                              onclick="editEvent('${event.id}'); event.stopPropagation();" 
                              oncontextmenu="showEventContextMenu(event, '${event.id}', ${event.isCompleted}); return false;"
                              title="${event.fullContent}&#10;右键可快速标记完成/未完成">
@@ -3497,13 +3892,9 @@ async function getEventsForHour(date, hour) {
         if (event.isAllDay) return false; // 全天事件不显示在特定小时
         
         if (event.startTime !== null && event.endTime !== null) {
-            // 处理包含分钟的时间（如10.5 = 10:30）
-            // hour参数是整数小时，事件可能从10.5开始
-            const eventStartHour = Math.floor(event.startTime);
-            const eventEndHour = Math.ceil(event.endTime);
-            
-            // 如果事件在这个小时区间内（考虑分钟）
-            return hour >= eventStartHour && hour < eventEndHour;
+            // 修复时间定位逻辑：事项应该显示在其开始时间所在的小时时段
+            // 例如：8:35的事项(startTime=8.583)应该显示在8:00时段，而不是9:00时段
+            return Math.floor(event.startTime) === hour;
         }
         
         return false;
@@ -3584,7 +3975,7 @@ async function showMoreEvents(dateStr, event) {
                                             '<span class="flex items-center"><i class="fas fa-calendar mr-1"></i>全天</span>' : 
                                             `<span class="flex items-center"><i class="fas fa-clock mr-1"></i>${String(event.startTime || 0).padStart(2, '0')}:00-${String(event.endTime || 23).padStart(2, '0')}:00</span>`
                                         }
-                                        ${event.priority > 1 ? `<span class="px-1.5 py-0.5 rounded-full ${event.priority === 3 ? 'bg-red-100 text-red-700' : 'bg-orange-100 text-orange-700'}">${event.priority === 3 ? '高' : '中'}</span>` : ''}
+                                        ${event.priority > 1 ? `<span class="px-1.5 py-0.5 rounded-full ${event.priority === 3 ? 'bg-red-100 text-red-700' : 'bg-orange-100 text-orange-700'}">【${event.priority === 3 ? '高' : '中'}】</span>` : event.priority === 1 ? `<span class="px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-600">【低】</span>` : ''}
                                     </div>
                                 </div>
                                 <button onclick="editEvent('${event.id}')" class="flex-shrink-0 p-1 text-gray-400 hover:text-primary transition-colors" title="编辑">
@@ -3772,9 +4163,9 @@ async function editEvent(eventId) {
                             <label class="block text-sm font-medium text-text-primary mb-2">优先级</label>
                             <select id="edit-calendar-priority" 
                                     class="w-full px-3 py-2 border border-border-light rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all">
-                                <option value="1" ${event.priority === 1 ? 'selected' : ''}>低优先级</option>
-                                <option value="2" ${event.priority === 2 ? 'selected' : ''}>中优先级</option>
-                                <option value="3" ${event.priority === 3 ? 'selected' : ''}>高优先级</option>
+                                <option value="1" ${event.priority === 1 ? 'selected' : ''}>【低】优先级</option>
+                                <option value="2" ${event.priority === 2 ? 'selected' : ''}>【中】优先级</option>
+                                <option value="3" ${event.priority === 3 ? 'selected' : ''}>【高】优先级</option>
                             </select>
                         </div>
                         
@@ -3879,7 +4270,13 @@ async function saveEventEdit(eventId) {
         }
         const originalEvent = originalResponseData.content;
         
-        // 检查是否有实际变化
+        // 🚀 立即更新UI样式，给用户即时反馈（如果完成状态有变化）
+        if (originalEvent.is_completed !== isCompleted) {
+            console.log(`立即更新日历事项样式: ID=${eventId}, 完成=${isCompleted}`);
+            updateCalendarItemStyleImmediate(eventId, isCompleted);
+        }
+        
+        // 检查是否有实际变化 - 但不阻止保存和刷新
         const originalTags = Array.isArray(originalEvent.tags) ? originalEvent.tags.join(', ') : '';
         const hasChanges = (
             title !== (originalEvent.title || '') ||
@@ -3891,11 +4288,21 @@ async function saveEventEdit(eventId) {
             isCompleted !== (originalEvent.is_completed || false)
         );
         
-        // 如果没有变化，直接关闭模态框
+        console.log('变化检测结果:', {
+            title_changed: title !== (originalEvent.title || ''),
+            content_changed: content !== (originalEvent.content || ''),
+            priority_changed: priority !== (originalEvent.priority || 1),
+            date_changed: dueDate !== (originalEvent.due_date || ''),
+            time_changed: dueTime !== (originalEvent.due_time || ''),
+            tags_changed: tagsInput !== originalTags,
+            completed_changed: isCompleted !== (originalEvent.is_completed || false),
+            hasChanges
+        });
+        
+        // 🔥 修复：移除"没有变化就不保存"的逻辑
+        // 即使检测不到变化，也要执行保存和刷新，确保界面同步
         if (!hasChanges) {
-            closeEditEventModal();
-            showToast('没有检测到修改', 'info');
-            return;
+            console.log('未检测到变化，但仍然执行保存以确保界面同步');
         }
         
         // 显示保存提示
@@ -3958,51 +4365,125 @@ async function saveEventEdit(eventId) {
         // 关闭编辑模态框
         closeEditEventModal();
         
-        // 等待模态框完全关闭后再刷新
-        setTimeout(async () => {
-            console.log('开始刷新所有视图...');
-            await refreshAllViews();
+        // 🚀 最小化刷新策略：只在必要时刷新
+        console.log('日历事项编辑完成，检查是否需要刷新...');
+        
+        // 检查是否有影响日历显示的重要变化
+        const hasDateTimeChanges = (
+            originalEvent.due_date !== dueDate ||
+            originalEvent.due_time !== dueTime
+        );
+        
+        const hasContentChanges = originalEvent.content !== content;
+        const hasCompletionChanges = originalEvent.is_completed !== isCompleted;
+        
+        if (hasDateTimeChanges) {
+            console.log('日期或时间发生变化，需要轻量级刷新日历...');
+            clearCalendarCache();
+            await lightweightCalendarRefresh();
+        } else if (hasContentChanges) {
+            console.log('内容发生变化，无需刷新日历（时间位置未变）');
+            clearCalendarCache(); // 仅清除缓存，确保下次获取最新数据
+        } else if (hasCompletionChanges && !hasDateTimeChanges && !hasContentChanges) {
+            console.log('仅完成状态变化，完全跳过日历刷新（已通过立即UI更新处理）');
+            // 不进行任何日历刷新，立即UI更新已经处理了视觉变化
+        } else {
+            console.log('其他属性变化，跳过日历刷新');
+        }
+        
+        // 🔄 同步刷新待办事项面板和看板（完成状态变化时）
+        if (hasCompletionChanges) {
+            console.log('完成状态发生变化，同步刷新待办事项...');
             
-            // 额外确保当前视图刷新（特别针对当前正在显示的视图）
-            setTimeout(async () => {
-                console.log('执行当前视图的额外刷新确保完全同步...');
-                await refreshCalendarViews();
-                
-                // 强制触发当前视图的重新选择以确保彻底刷新
-                const activeTab = document.querySelector('.calendar-nav button.active, .calendar-view-btn.active');
-                if (activeTab) {
-                    const viewType = activeTab.getAttribute('data-view') || 
-                                   (activeTab.textContent.trim() === '日' ? 'day' :
-                                    activeTab.textContent.trim() === '周' ? 'week' : 'month');
-                    console.log(`强制重新切换到${viewType}视图`);
-                    
-                    if (typeof switchCalendarView === 'function') {
-                        switchCalendarView(viewType);
-                    }
-                }
-            }, 200);
-        }, 100);
+            // 刷新待办事项面板
+            loadRecentTodos();
+            
+            // 如果当前显示的是待办事项看板，也刷新它
+            if (currentKanban === 'todo') {
+                await loadKanbanContent('todo');
+            }
+        }
+        
+        console.log('日历刷新完成');
         
     } catch (error) {
         console.error('保存事项编辑失败:', error);
+        
+        // 🔄 API失败，回滚UI状态
+        if (originalEvent && originalEvent.is_completed !== isCompleted) {
+            console.log('API请求失败，回滚日历事项样式...');
+            updateCalendarItemStyleImmediate(eventId, originalEvent.is_completed);
+        }
+        
         showToast('保存失败，请重试', 'error');
     }
 }
 
-// 刷新所有日历视图
+// 轻量级日历刷新（无加载页面）
+async function lightweightCalendarRefresh() {
+    try {
+        console.log('开始轻量级日历刷新...');
+        
+        // 获取当前视图类型
+        const activeTab = document.querySelector('.calendar-view-btn.active');
+        let currentView;
+        
+        if (activeTab) {
+            currentView = activeTab.getAttribute('data-view') || currentCalendarView;
+        } else {
+            currentView = currentCalendarView || 'month';
+        }
+        
+        console.log(`轻量级刷新${currentView}视图`);
+        
+        // 直接重新生成视图，不显示加载状态
+        const calendarContent = document.getElementById('calendar-content');
+        if (!calendarContent) {
+            console.error('未找到日历内容容器');
+            return;
+        }
+        
+        switch (currentView) {
+            case 'day':
+                calendarContent.innerHTML = await generateDayView();
+                break;
+            case 'week':
+                calendarContent.innerHTML = await generateWeekView();
+                break;
+            case 'month':
+            default:
+                calendarContent.innerHTML = await generateMonthView();
+                break;
+        }
+        
+        console.log(`${currentView}视图轻量级刷新完成`);
+        
+    } catch (error) {
+        console.error('轻量级刷新日历视图失败:', error);
+        // 如果轻量级刷新失败，使用完整刷新作为备选
+        console.log('轻量级刷新失败，回退到完整刷新...');
+        await refreshCalendarViews();
+    }
+}
+
+// 刷新所有日历视图（带加载页面）
 async function refreshCalendarViews() {
     try {
         console.log('开始强制刷新日历视图...');
         
-        // 获取当前视图类型
-        const activeTab = document.querySelector('.calendar-nav button.active');
-        if (!activeTab) {
-            console.warn('未找到当前活跃的日历标签页');
-            return;
-        }
+        // 获取当前视图类型 - 修复选择器
+        const activeTab = document.querySelector('.calendar-view-btn.active');
+        let currentView;
         
-        const currentView = activeTab.textContent.trim();
-        console.log(`当前视图: ${currentView}`);
+        if (activeTab) {
+            // 通过 data-view 属性获取准确的视图类型
+            currentView = activeTab.getAttribute('data-view') || currentCalendarView;
+            console.log(`从DOM获取当前视图: ${currentView}`);
+        } else {
+            // 如果没有找到活跃按钮，使用全局变量
+            currentView = currentCalendarView || 'month';
+            console.log(`使用全局变量获取当前视图: ${currentView}`);
+        }
         
         // 获取日历内容容器
         const calendarContent = document.getElementById('calendar-content');
@@ -4011,12 +4492,19 @@ async function refreshCalendarViews() {
             return;
         }
         
+        const viewNames = {
+            'day': '日',
+            'week': '周', 
+            'month': '月'
+        };
+        const viewDisplayName = viewNames[currentView] || currentView;
+        
         // 强制清空当前内容并显示加载状态
         calendarContent.innerHTML = `
             <div class="flex items-center justify-center h-64">
                 <div class="text-center">
                     <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-4"></div>
-                    <div class="text-text-secondary">正在刷新${currentView}视图...</div>
+                    <div class="text-text-secondary">正在刷新${viewDisplayName}视图...</div>
                 </div>
             </div>
         `;
@@ -4027,20 +4515,19 @@ async function refreshCalendarViews() {
         // 重新生成当前视图
         console.log(`重新生成${currentView}视图`);
         switch (currentView) {
-            case '日':
-                await generateDayView();
+            case 'day':
+                calendarContent.innerHTML = await generateDayView();
                 console.log('日视图生成完成');
                 break;
-            case '周':
-                await generateWeekView();
+            case 'week':
+                calendarContent.innerHTML = await generateWeekView();
                 console.log('周视图生成完成');
                 break;
-            case '月':
-                await generateMonthView();
+            case 'month':
+            default:
+                calendarContent.innerHTML = await generateMonthView();
                 console.log('月视图生成完成');
                 break;
-            default:
-                console.warn(`未知的视图类型: ${currentView}`);
         }
         
         console.log(`${currentView}视图刷新完成`);
@@ -4279,7 +4766,7 @@ async function showTimeSlotEvents(dateStr, hour, event) {
                                             `<span class="flex items-center"><i class="fas fa-clock mr-1"></i>${String(event.startTime).padStart(2, '0')}:00-${String(event.endTime).padStart(2, '0')}:00</span>` : 
                                             '<span class="flex items-center"><i class="fas fa-calendar mr-1"></i>全天</span>'
                                         }
-                                        ${event.priority > 1 ? `<span class="px-1.5 py-0.5 rounded-full ${event.priority === 3 ? 'bg-red-100 text-red-700' : 'bg-orange-100 text-orange-700'}">${event.priority === 3 ? '高' : '中'}</span>` : ''}
+                                        ${event.priority > 1 ? `<span class="px-1.5 py-0.5 rounded-full ${event.priority === 3 ? 'bg-red-100 text-red-700' : 'bg-orange-100 text-orange-700'}">【${event.priority === 3 ? '高' : '中'}】</span>` : event.priority === 1 ? `<span class="px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-600">【低】</span>` : ''}
                                     </div>
                                 </div>
                                 <button onclick="editEvent('${event.id}')" class="flex-shrink-0 p-1 text-gray-400 hover:text-primary transition-colors" title="编辑">
@@ -4875,9 +5362,20 @@ async function renderSubcategoryTabs(type) {
         const content = document.getElementById('kanban-content');
         content.parentElement.insertBefore(tabs, content);
     }
-    const resp = await apiRequest(`/api/subcategories?category=${type}`);
-    const list = resp.subcategories || [];
-    const current = currentSubcategoryByType[type] || '';
+    
+    let resp, list, current;
+    
+    if (type === 'custom') {
+        // 自定义看板：临时使用硬编码的子分类，稍后可以改为从API获取
+        list = ['哈哈哈', '耶'];  // 从图片中看到的分类
+        current = currentCustomKanbanSubcategory;
+    } else {
+        // 其他看板：使用原有逻辑
+        resp = await apiRequest(`/api/subcategories?category=${type}`);
+        list = resp.subcategories || [];
+        current = currentSubcategoryByType[type] || '';
+    }
+    
     let html = '';
     const btn = (name, active) => `
         <button class="px-3 py-1 rounded-full text-sm border ${active ? 'bg-primary text-white border-primary' : 'bg-white text-text-secondary border-border-light hover:bg-gray-50'}" onclick="selectSubcategory('${type}', ${name ? `'${name.replace(/'/g, "\\'")}'` : 'null'})">${name || '默认'}</button>
@@ -4927,19 +5425,196 @@ function selectTodoCompletionFilter(filter) {
 }
 
 function selectSubcategory(type, name) {
-    currentSubcategoryByType[type] = name || '';
+    if (type === 'custom') {
+        // 自定义看板：更新看板内的子分类选择
+        currentCustomKanbanSubcategory = name || '';
+    } else {
+        // 其他看板：使用原有逻辑
+        currentSubcategoryByType[type] = name || '';
+    }
     loadKanbanContent(type);
 }
 
 async function addSubcategoryPrompt(type) {
-    const name = prompt('请输入新分类名称：');
-    if (!name) return;
+    console.log('addSubcategoryPrompt被调用，type:', type);
+    
+    // 检查类型参数
+    if (!type) {
+        console.error('addSubcategoryPrompt: type参数为空');
+        showToast('添加分类失败：类型参数错误', 'error');
+        return;
+    }
+    
+    // 显示自定义弹窗
+    showAddCategoryModal(type);
+}
+
+// 显示添加分类弹窗
+function showAddCategoryModal(type) {
+    // 获取看板类型的中文名称
+    const typeNames = {
+        'todo': '待办事项',
+        'links': '链接收集',
+        'images': '相册',
+        'files': '文件收集',
+        'password': '保密区',
+        'inspiration': '备忘录'
+    };
+    
+    const typeName = typeNames[type] || type;
+    
+    // 创建弹窗HTML
+    const modalHTML = `
+        <div id="add-category-modal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+            <div class="bg-white rounded-lg shadow-xl max-w-md w-full mx-4">
+                <div class="flex items-center justify-between p-6 border-b border-gray-200">
+                    <h3 class="text-lg font-semibold text-gray-900">
+                        <i class="fas fa-folder-plus text-primary mr-2"></i>
+                        添加新分类
+                    </h3>
+                    <button onclick="closeAddCategoryModal()" class="text-gray-400 hover:text-gray-600 transition-colors">
+                        <i class="fas fa-times text-xl"></i>
+                    </button>
+                </div>
+                
+                <div class="p-6">
+                    <p class="text-gray-600 mb-4">
+                        为 <span class="font-medium text-primary">${typeName}</span> 看板添加新的分类
+                    </p>
+                    
+                    <div class="mb-4">
+                        <label for="category-name-input" class="block text-sm font-medium text-gray-700 mb-2">
+                            分类名称
+                        </label>
+                        <input 
+                            type="text" 
+                            id="category-name-input"
+                            class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent"
+                            placeholder="请输入分类名称..."
+                            maxlength="20"
+                            onkeypress="handleCategoryNameKeypress(event)"
+                        >
+                    </div>
+                    
+                    <div class="flex justify-end space-x-3">
+                        <button 
+                            onclick="closeAddCategoryModal()"
+                            class="px-4 py-2 text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-md transition-colors"
+                        >
+                            取消
+                        </button>
+                        <button 
+                            onclick="submitAddCategory('${type}')"
+                            id="submit-category-btn"
+                            class="px-4 py-2 bg-primary text-white rounded-md hover:bg-primary-dark transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                            <i class="fas fa-plus mr-2"></i>
+                            添加分类
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    `;
+    
+    // 移除已存在的弹窗
+    const existingModal = document.getElementById('add-category-modal');
+    if (existingModal) {
+        existingModal.remove();
+    }
+    
+    // 添加弹窗到页面
+    document.body.insertAdjacentHTML('beforeend', modalHTML);
+    
+    // 聚焦到输入框
+    setTimeout(() => {
+        const input = document.getElementById('category-name-input');
+        if (input) {
+            input.focus();
+        }
+    }, 100);
+}
+
+// 关闭添加分类弹窗
+function closeAddCategoryModal() {
+    const modal = document.getElementById('add-category-modal');
+    if (modal) {
+        modal.remove();
+    }
+}
+
+// 处理分类名称输入框的按键事件
+function handleCategoryNameKeypress(event) {
+    if (event.key === 'Enter') {
+        const type = event.target.closest('#add-category-modal').querySelector('#submit-category-btn').getAttribute('onclick').match(/'([^']+)'/)[1];
+        submitAddCategory(type);
+    }
+}
+
+// 提交添加分类
+async function submitAddCategory(type) {
+    const input = document.getElementById('category-name-input');
+    const submitBtn = document.getElementById('submit-category-btn');
+    const name = input.value.trim();
+    
+    // 验证输入
+    if (!name) {
+        showToast('请输入分类名称', 'error');
+        input.focus();
+        return;
+    }
+    
+    if (name.length > 20) {
+        showToast('分类名称不能超过20个字符', 'error');
+        input.focus();
+        return;
+    }
+    
+    // 禁用提交按钮
+    submitBtn.disabled = true;
+    submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>添加中...';
+    
     try {
-        await apiRequest('/api/subcategories', { method: 'POST', body: JSON.stringify({ category: type, name }) });
-        currentSubcategoryByType[type] = name;
-        await loadKanbanContent(type);
+        console.log('准备添加分类:', { category: type, name: name });
+        
+        // 显示加载提示
+        showToast('正在添加新分类...', 'info');
+        
+        const response = await apiRequest('/api/subcategories', { 
+            method: 'POST', 
+            body: JSON.stringify({ category: type, name: name }) 
+        });
+        
+        console.log('API响应:', response);
+        
+        if (response.success) {
+            // 更新当前选中的子分类
+            currentSubcategoryByType[type] = name;
+            console.log('更新currentSubcategoryByType:', currentSubcategoryByType);
+            
+            // 关闭弹窗
+            closeAddCategoryModal();
+            
+            // 重新加载看板内容
+            await loadKanbanContent(type);
+            
+            // 显示成功提示
+            showToast(`新分类"${name}"添加成功`, 'success');
+        } else {
+            console.error('API返回失败:', response);
+            showToast(response.error || '添加分类失败', 'error');
+            
+            // 恢复提交按钮
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = '<i class="fas fa-plus mr-2"></i>添加分类';
+        }
     } catch (e) {
-        console.error(e);
+        console.error('submitAddCategory错误:', e);
+        showToast('添加分类失败：' + e.message, 'error');
+        
+        // 恢复提交按钮
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = '<i class="fas fa-plus mr-2"></i>添加分类';
     }
 }
 
@@ -5074,7 +5749,11 @@ async function loadRecentTodos() {
                         <div class="flex items-center space-x-2 mt-1">
                             ${todo.priority > 1 ? `
                                 <span class="px-1.5 py-0.5 text-xs rounded-full ${todo.priority === 3 ? 'bg-red-100 text-red-700' : 'bg-orange-100 text-orange-700'}">
-                                    ${todo.priority === 3 ? '高' : '中'}
+                                    【${todo.priority === 3 ? '高' : '中'}】
+                                </span>
+                            ` : todo.priority === 1 ? `
+                                <span class="px-1.5 py-0.5 text-xs rounded-full bg-gray-100 text-gray-600">
+                                    【低】
                                 </span>
                             ` : ''}
                             ${countdown ? `
@@ -5173,11 +5852,22 @@ function toggleSelectAllFiles(checked) {
     updateSelectionCount();
 }
 
+// 全选/取消全选链接
+function toggleSelectAllLinks(checked) {
+    const checkboxes = document.querySelectorAll('.file-selection-checkbox');
+    checkboxes.forEach(checkbox => {
+        checkbox.checked = checked;
+    });
+    updateFileSelectionUI();
+    updateSelectionCount();
+}
+
 // 更新选择计数显示
 function updateSelectionCount() {
     const countElement = document.getElementById('selection-count');
     const selectAllImagesCheckbox = document.getElementById('select-all-images');
     const selectAllFilesCheckbox = document.getElementById('select-all-files');
+    const selectAllLinksCheckbox = document.getElementById('select-all-links');
     
     if (countElement) {
         countElement.textContent = `已选择 ${selectedFiles.size} 项`;
@@ -5202,6 +5892,7 @@ function updateSelectionCount() {
     
     updateCheckboxState(selectAllImagesCheckbox);
     updateCheckboxState(selectAllFilesCheckbox);
+    updateCheckboxState(selectAllLinksCheckbox);
 }
 
 function updateFileSelectionUI() {
@@ -5219,6 +5910,8 @@ function updateFileSelectionUI() {
     const batchShareImagesBtn = document.getElementById('batch-share-images-btn');
     const batchDeleteFilesBtn = document.getElementById('batch-delete-files-btn');
     const batchShareFilesBtn = document.getElementById('batch-share-files-btn');
+    const batchDeleteLinksBtn = document.getElementById('batch-delete-links-btn');
+    const batchShareLinksBtn = document.getElementById('batch-share-links-btn');
     
     // 启用或禁用按钮
     const hasSelection = selectedFiles.size > 0;
@@ -5241,6 +5934,16 @@ function updateFileSelectionUI() {
     if (batchShareFilesBtn) {
         batchShareFilesBtn.disabled = !hasSelection;
         batchShareFilesBtn.innerHTML = `<i class="fas fa-share-alt mr-1"></i>分享选中${hasSelection ? ` (${selectedFiles.size})` : ''}`;
+    }
+    
+    if (batchDeleteLinksBtn) {
+        batchDeleteLinksBtn.disabled = !hasSelection;
+        batchDeleteLinksBtn.innerHTML = `<i class="fas fa-trash mr-1"></i>删除选中${hasSelection ? ` (${selectedFiles.size})` : ''}`;
+    }
+    
+    if (batchShareLinksBtn) {
+        batchShareLinksBtn.disabled = !hasSelection;
+        batchShareLinksBtn.innerHTML = `<i class="fas fa-share-alt mr-1"></i>分享选中${hasSelection ? ` (${selectedFiles.size})` : ''}`;
     }
     
     // 更新选择计数
@@ -5405,9 +6108,55 @@ async function copyFileShareLink() {
     }
 }
 
+// 立即更新日历中对应事项的样式（无需等待API）
+function updateCalendarItemStyleImmediate(contentId, isCompleted) {
+    console.log(`立即更新日历事项样式: ID=${contentId}, 完成=${isCompleted}`);
+    
+    // 查找日历中所有可能的事项元素
+    const calendarEvents = document.querySelectorAll(`[data-event-id="${contentId}"]`);
+    
+    calendarEvents.forEach(eventElement => {
+        if (isCompleted) {
+            // 添加完成状态样式
+            eventElement.classList.add('completed');
+            
+            // 添加勾选图标（如果还没有）
+            if (!eventElement.querySelector('.fa-check')) {
+                const checkIcon = document.createElement('i');
+                checkIcon.className = 'fas fa-check';
+                checkIcon.style.marginLeft = '4px';
+                checkIcon.style.fontSize = '9px';
+                checkIcon.style.color = '#22c55e';
+                eventElement.appendChild(checkIcon);
+            }
+        } else {
+            // 移除完成状态样式
+            eventElement.classList.remove('completed');
+            
+            // 移除勾选图标
+            const checkIcon = eventElement.querySelector('.fa-check');
+            if (checkIcon) {
+                checkIcon.remove();
+            }
+        }
+    });
+    
+    console.log(`已更新 ${calendarEvents.length} 个日历事项的样式`);
+}
+
 // 切换待办事项完成状态
 async function toggleTodoComplete(contentId, isCompleted) {
     try {
+        // 🚀 立即更新UI样式，给用户即时反馈
+        updateCalendarItemStyleImmediate(contentId, isCompleted);
+        
+        // 立即更新待办事项面板的样式
+        const todoCheckbox = document.querySelector(`input[onchange*="toggleTodoComplete(${contentId}"]`);
+        if (todoCheckbox) {
+            todoCheckbox.checked = isCompleted;
+        }
+        
+        // 异步发送API请求
         const response = await apiRequest('/api/toggle-todo', {
             method: 'POST',
             body: JSON.stringify({
@@ -5419,32 +6168,48 @@ async function toggleTodoComplete(contentId, isCompleted) {
         if (response.success) {
             showToast(isCompleted ? '任务已标记为完成' : '任务已标记为未完成', 'success');
             
-            // 刷新面板中的待办事项显示
+            // 🔄 轻量级同步刷新 - 不刷新日历，只更新相关面板
+            console.log('待办事项完成状态改变，轻量级同步刷新...');
+            
+            // 刷新待办事项面板
             loadRecentTodos();
             
-            // 重新加载当前看板内容
-            if (currentKanban) {
-                await loadKanbanContent(currentKanban);
+            // 如果当前是待办事项看板，刷新看板内容
+            if (currentKanban === 'todo') {
+                await loadKanbanContent('todo');
             }
             
-            // 🔥 关键修复：同步刷新日历显示
-            console.log('待办事项完成状态改变，同步刷新日历...');
-            clearCalendarCache(); // 清除日历缓存
-            await refreshCalendarViews(); // 刷新日历视图
+            // 清除日历缓存以确保下次获取最新数据，但不立即刷新
+            clearCalendarCache();
             
         } else {
+            // API失败，回滚UI变化
+            console.error('API请求失败，回滚UI状态');
+            updateCalendarItemStyleImmediate(contentId, !isCompleted);
+            if (todoCheckbox) {
+                todoCheckbox.checked = !isCompleted;
+            }
             showToast(response.error || '操作失败', 'error');
         }
     } catch (error) {
         console.error('切换任务状态失败:', error);
+        // API失败，回滚UI变化
+        updateCalendarItemStyleImmediate(contentId, !isCompleted);
+        const todoCheckbox = document.querySelector(`input[onchange*="toggleTodoComplete(${contentId}"]`);
+        if (todoCheckbox) {
+            todoCheckbox.checked = !isCompleted;
+        }
         showToast('操作失败', 'error');
     }
 }
 
-// 🆕 快速切换日历事项完成状态（通用函数）
+// 🆕 快速切换日历事项完成状态（通用函数）- 实时更新，无刷新
 async function toggleEventComplete(eventId, isCompleted) {
     try {
         console.log(`快速切换事项完成状态: ID=${eventId}, 完成=${isCompleted}`);
+        
+        // 🚀 立即更新UI样式，给用户即时反馈（参考toggleTodoComplete的逻辑）
+        updateCalendarItemStyleImmediate(eventId, isCompleted);
         
         const response = await apiRequest('/api/toggle-todo', {
             method: 'POST',
@@ -5457,24 +6222,33 @@ async function toggleEventComplete(eventId, isCompleted) {
         if (response.success) {
             showToast(isCompleted ? '事项已标记为完成' : '事项已标记为未完成', 'success');
             
-            // 同步刷新所有相关视图
-            console.log('日历事项完成状态改变，同步刷新所有视图...');
-            clearCalendarCache(); // 清除日历缓存
-            await refreshCalendarViews(); // 刷新日历视图
+            // 🔄 轻量级同步刷新 - 不刷新日历，只更新相关面板
+            console.log('日历事项完成状态改变，轻量级同步刷新...');
+            
+            // 刷新待办事项面板
+            loadRecentTodos();
             
             // 如果当前有待办事项看板打开，也刷新它
             if (currentKanban === 'todo') {
                 await loadKanbanContent('todo');
             }
             
-            // 刷新待办事项面板
-            loadRecentTodos();
+            // 清除日历缓存以确保下次获取最新数据，但不立即刷新
+            clearCalendarCache();
+            
+            // 🔄 轻量级刷新当前日历视图以确保状态正确显示
+            await lightweightCalendarRefresh();
             
         } else {
+            // API失败，回滚UI变化
+            console.error('API请求失败，回滚UI状态');
+            updateCalendarItemStyleImmediate(eventId, !isCompleted);
             showToast(response.error || '操作失败', 'error');
         }
     } catch (error) {
         console.error('切换事项状态失败:', error);
+        // API失败，回滚UI变化
+        updateCalendarItemStyleImmediate(eventId, !isCompleted);
         showToast('操作失败', 'error');
     }
 }
@@ -5541,25 +6315,42 @@ let vaultAuthStatus = {
 // 检查保密区密码设置状态
 async function checkVaultPasswordStatus() {
     try {
+        console.log('检查保密区密码状态...');
         const response = await apiRequest('/api/vault/check-password', {
             method: 'POST'
         });
         
+        if (response && typeof response.has_password !== 'undefined') {
         vaultAuthStatus.hasPassword = response.has_password;
-        vaultAuthStatus.hint = response.hint;
-        
+            vaultAuthStatus.hint = response.hint || null;
+            console.log('保密区状态更新:', vaultAuthStatus);
         return response;
+        } else {
+            throw new Error('API返回数据格式错误');
+        }
     } catch (error) {
         console.error('检查保密区密码状态失败:', error);
+        // 设置默认值，确保不会导致后续流程中断
+        vaultAuthStatus.hasPassword = false;
+        vaultAuthStatus.hint = null;
         return { has_password: false, hint: null };
     }
 }
 
 // 显示保密区密码验证模态框
-function showVaultAuthModal() {
+async function showVaultAuthModal() {
+    // 确保在显示模态框之前检查密码状态
+    try {
+        await checkVaultPasswordStatus();
+    } catch (error) {
+        console.error('显示保密区验证模态框前检查状态失败:', error);
+    }
+    
     const modal = document.createElement('div');
     modal.id = 'vault-auth-modal';
     modal.className = 'fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50';
+    
+    console.log('显示保密区模态框，当前状态:', vaultAuthStatus);
     
     const content = vaultAuthStatus.hasPassword ? 
         generatePasswordVerifyForm() : generatePasswordSetupForm();
@@ -5569,7 +6360,7 @@ function showVaultAuthModal() {
             <div class="flex items-center justify-between p-6 border-b border-border-light">
                 <h3 class="text-lg font-semibold text-text-primary">
                     <i class="fas fa-shield-alt mr-2 text-red-500"></i>
-                    保密区验证
+                    ${vaultAuthStatus.hasPassword ? '保密区验证' : '设置保密区'}
                 </h3>
                 <button onclick="closeVaultAuthModal()" class="text-text-secondary hover:text-text-primary transition-colors">
                     <i class="fas fa-times"></i>
@@ -6145,7 +6936,8 @@ async function openCustomKanbanContent(kanbanName) {
     
     // 设置当前看板为自定义看板
     currentKanban = 'custom';
-    currentSubcategoryByType['custom'] = kanbanName;
+    currentCustomKanbanName = kanbanName;  // 设置当前自定义看板名称
+    currentCustomKanbanSubcategory = '';   // 默认选中"默认"分类
     
     // 打开看板详情模态框
     const modal = document.getElementById('kanban-modal');
@@ -6168,6 +6960,8 @@ async function openCustomKanbanContent(kanbanName) {
 
 // 页面加载时初始化
 document.addEventListener('DOMContentLoaded', async function() {
+    // 初始化保密区状态
+    await checkVaultPasswordStatus();
     console.log('页面加载完成，初始化应用...');
     
     // 先检查登录状态

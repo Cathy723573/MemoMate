@@ -9,6 +9,7 @@ from werkzeug.utils import secure_filename
 from werkzeug.security import generate_password_hash, check_password_hash
 import uuid
 
+
 app = Flask(__name__)
 app.secret_key = 'your-secret-key-here'
 app.config['UPLOAD_FOLDER'] = 'static/uploads'
@@ -494,13 +495,108 @@ def test_api_connection(api_provider, api_key, text_model):
     
     return False
 
+# 智能文本预处理函数
+def preprocess_user_input(content):
+    """
+    对用户输入进行智能预处理，标准化时间表达方式
+    例如：
+    "周一上午九点半吃饭" -> "周一上午9:30吃饭"
+    "周二10.37开会" -> "周二10:37开会"
+    """
+    import re
+    
+    # 中文数字映射表
+    chinese_numbers = {
+        '零': '0', '一': '1', '二': '2', '三': '3', '四': '4', '五': '5',
+        '六': '6', '七': '7', '八': '8', '九': '9', '十': '10',
+        '十一': '11', '十二': '12', '十三': '13', '十四': '14', '十五': '15',
+        '十六': '16', '十七': '17', '十八': '18', '十九': '19', '二十': '20',
+        '二十一': '21', '二十二': '22', '二十三': '23'
+    }
+    
+    processed_content = content
+    
+    # 1. 处理中文数字时间表达 - 优先处理较长的匹配
+    time_patterns = [
+        # 中文数字 + 点半
+        (r'(零|一|二|三|四|五|六|七|八|九|十|十一|十二|十三|十四|十五|十六|十七|十八|十九|二十|二十一|二十二|二十三)点半', 
+         lambda m: f"{chinese_numbers[m.group(1)]}:30"),
+        
+        # 中文数字 + 点
+        (r'(零|一|二|三|四|五|六|七|八|九|十|十一|十二|十三|十四|十五|十六|十七|十八|十九|二十|二十一|二十二|二十三)点',
+         lambda m: f"{chinese_numbers[m.group(1)]}:00"),
+         
+        # 十几点的特殊处理
+        (r'十([一二三四五六七八九])点半', lambda m: f"1{chinese_numbers[m.group(1)]}:30"),
+        (r'十([一二三四五六七八九])点', lambda m: f"1{chinese_numbers[m.group(1)]}:00"),
+    ]
+    
+    for pattern, replacement in time_patterns:
+        processed_content = re.sub(pattern, replacement, processed_content)
+    
+    # 2. 标准化数字时间格式
+    # 10.37 -> 10:37
+    processed_content = re.sub(r'(\d{1,2})\.(\d{2})', r'\1:\2', processed_content)
+    
+    # 3. 处理阿拉伯数字时间表达 - 优先处理更具体的模式
+    # 先处理"几点几分"格式（更具体）
+    processed_content = re.sub(r'(\d{1,2})点(\d{1,2})分', r'\1:\2', processed_content)
+    # 再处理"几点半"
+    processed_content = re.sub(r'(\d{1,2})点半', r'\1:30', processed_content)
+    # 最后处理"几点"（最一般）
+    processed_content = re.sub(r'(\d{1,2})点', r'\1:00', processed_content)
+    
+    # 5. 处理时间范围中的小数点
+    # 14.30-16.00 -> 14:30-16:00
+    processed_content = re.sub(r'(\d{1,2})\.(\d{2})-(\d{1,2})\.(\d{2})', r'\1:\2-\3:\4', processed_content)
+    
+    # 6. 确保时间格式为两位数分钟
+    def format_time(match):
+        hour = match.group(1)
+        minute = match.group(2)
+        return f"{hour}:{minute.zfill(2)}"
+    
+    processed_content = re.sub(r'(\d{1,2}):(\d{1,2})', format_time, processed_content)
+    
+    # 静默处理，不输出优化信息
+    # if processed_content != content:
+    #     print(f"文本预处理: '{content}' -> '{processed_content}'")
+    
+    return processed_content
+
+# 测试文本预处理的API端点
+@app.route('/api/test-preprocess', methods=['POST'])
+def test_preprocess():
+    """测试文本预处理功能的API"""
+    data = request.get_json()
+    if not data or 'content' not in data:
+        return jsonify({'error': '缺少content参数'}), 400
+    
+    original_content = data['content']
+    processed_content = preprocess_user_input(original_content)
+    
+    return jsonify({
+        'original': original_content,
+        'processed': processed_content,
+        'changed': original_content != processed_content,
+        'examples': [
+            {'input': '周一上午九点半吃饭', 'expected': '周一上午9:30吃饭'},
+            {'input': '周二10.37开会', 'expected': '周二10:37开会'},
+            {'input': '明天下午三点半面试', 'expected': '明天下午3:30面试'},
+            {'input': '下周五14.30-16.00培训', 'expected': '下周五14:30-16:00培训'}
+        ]
+    })
+
 # AI内容分类（增强版，支持自动备用API切换）
 def classify_content(content, config):
+    # 🚀 智能预处理用户输入
+    processed_content = preprocess_user_input(content)
+    
     if not config['api_key']:
-        return classify_content_local(content)
+        return classify_content_local(processed_content)
     
     # 尝试主API
-    result = try_classify_with_api(content, config['api_provider'], config['api_key'], config['text_model'])
+    result = try_classify_with_api(processed_content, config['api_provider'], config['api_key'], config['text_model'])
     if result:
         return result
     
@@ -511,7 +607,7 @@ def classify_content(content, config):
     if config['api_provider'] == 'openrouter' and 'dashscope' in backup_keys:
         print("OpenRouter API失败，尝试阿里云百炼备用API...")
         for backup_key in backup_keys['dashscope']:
-            result = try_classify_with_api(content, 'dashscope', backup_key, 'qwen-plus')
+            result = try_classify_with_api(processed_content, 'dashscope', backup_key, 'qwen-plus')
             if result:
                 print(f"使用阿里云百炼备用API成功")
                 return result
@@ -520,14 +616,14 @@ def classify_content(content, config):
     elif config['api_provider'] == 'dashscope' and 'openrouter' in backup_keys:
         print("阿里云百炼API失败，尝试OpenRouter备用API...")
         for backup_key in backup_keys['openrouter']:
-            result = try_classify_with_api(content, 'openrouter', backup_key, 'qwen/qwen3-235b-a22b-07-25')
+            result = try_classify_with_api(processed_content, 'openrouter', backup_key, 'qwen/qwen3-235b-a22b-07-25')
             if result:
                 print(f"使用OpenRouter备用API成功")
                 return result
     
     # 所有API都失败，使用本地分类
     print("所有API均失败，使用本地分类机制")
-    return classify_content_local(content)
+    return classify_content_local(processed_content)
 
 def try_classify_with_api(content, api_provider, api_key, text_model):
     """尝试使用指定API进行分类"""
@@ -579,7 +675,10 @@ def try_classify_with_api(content, api_provider, api_key, text_model):
 - category必须是上述6种之一（没有calendar分类，所有时间相关的内容都归类为todo；没有default分类，不明确的内容归类为inspiration）
 - title要简洁明了，体现内容主题
 - tags最多3个，提取关键信息
-- priority: 1(低) 2(中) 3(高)，根据紧急程度判断
+- priority: 1(低) 2(中) 3(高)，优先级判断规则：
+  * 高优先级(3): 紧急、重要、急需、马上、立即、今天必须、明天上午、会议、面试、考试、截止日期、deadline、重要项目等
+  * 中优先级(2): 本周内、这几天、需要、要做、工作任务、学习、准备、联系、购买、安排等
+  * 低优先级(1): 有空时、以后、想要、可能、考虑、有时间、休闲、娱乐等
 - due_date和due_time只在有明确时间信息时填写，格式严格按照YYYY-MM-DD和HH:MM
 - 如果没有时间信息，due_date和due_time设为null
 - 对于相对时间，请严格基于当前日期 {current_date} ({current_weekday}) 计算：
@@ -970,11 +1069,35 @@ def classify_content_local(content):
                 # 找到时间就跳出循环
                 break
     
+    # 智能优先级判断
+    priority = 1  # 默认低优先级
+    if best_category == 'todo':
+        # 高优先级关键词
+        high_priority_keywords = ['紧急', '重要', '急需', '马上', '立即', '今天必须', '明天上午', '会议', '面试', '考试', '截止', 'deadline', '重要项目']
+        # 中优先级关键词  
+        medium_priority_keywords = ['本周内', '这几天', '需要', '要做', '工作任务', '学习', '准备', '联系', '购买', '安排', '今天', '明天']
+        # 低优先级关键词
+        low_priority_keywords = ['有空时', '以后', '想要', '可能', '考虑', '有时间', '休闲', '娱乐']
+        
+        # 优先级判断（按优先级从高到低检查）
+        if any(keyword in content_lower for keyword in high_priority_keywords):
+            priority = 3
+        elif any(keyword in content_lower for keyword in medium_priority_keywords):
+            priority = 2
+        elif any(keyword in content_lower for keyword in low_priority_keywords):
+            priority = 1
+        else:
+            # 默认根据时间紧迫性判断
+            if any(keyword in content_lower for keyword in ['今天', '明天']):
+                priority = 2
+            else:
+                priority = 1
+    
     return {
         'category': best_category,
         'title': content[:20],
         'tags': tags,
-        'priority': 2 if '紧急' in content_lower or '急' in content_lower else 1,
+        'priority': priority,
         'due_date': due_date,
         'due_time': due_time
     }
@@ -1253,11 +1376,14 @@ def chat():
     forced_category = data.get('category')  # 可选：前端强制分类
     forced_sub_category = data.get('sub_category')  # 可选：前端指定子分类
     
+    # 🚀 智能预处理用户输入
+    processed_message = preprocess_user_input(message)
+    
     # 获取用户配置
     config = get_user_config(session['user_id'])
     
-    # AI分类或强制分类
-    classification = classify_content(message, config)
+    # AI分类或强制分类（使用预处理后的内容）
+    classification = classify_content(processed_message, config)
     valid_categories = {
         'todo', 'inspiration', 'links', 'images', 'files', 'password', 'custom'
     }
@@ -1278,7 +1404,7 @@ def chat():
             except json.JSONDecodeError:
                 rules = {}
             keywords = rules.get('keywords', []) if isinstance(rules, dict) else []
-            if any(kw and kw in message for kw in keywords):
+            if any(kw and kw in processed_message for kw in keywords):
                 classification['category'] = 'custom'
                 forced_sub_category = name
                 break
@@ -1300,8 +1426,8 @@ def chat():
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ''', (
         session['user_id'],
-        classification.get('title', message[:20]),
-        message,
+        classification.get('title', processed_message[:20]),
+        processed_message,
         'text',
         classification['category'],
         json.dumps(classification.get('tags', [])),
@@ -1340,7 +1466,7 @@ def chat():
     # 简洁的回复格式
     response_text = f"已将内容保存到【{category_name}】"
     
-    # 保存对话历史
+    # 保存对话历史（使用原始用户输入）
     current_time = datetime.fromtimestamp(time.time()).strftime('%Y-%m-%d %H:%M:%S')
     cursor.execute('''
         INSERT INTO conversations (user_id, message, response, created_at)
@@ -1634,11 +1760,14 @@ def classify_content_api():
         return jsonify({'error': '内容不能为空'}), 400
     
     try:
+        # 🚀 智能预处理用户输入
+        processed_content = preprocess_user_input(content)
+        
         # 获取用户配置
         config = get_user_config(session['user_id'])
         
-        # 进行AI分类
-        classification = classify_content(content, config)
+        # 进行AI分类（使用预处理后的内容）
+        classification = classify_content(processed_content, config)
         
         # 如果提供了update_id，则更新现有内容的分类信息
         if update_id:
@@ -1698,7 +1827,7 @@ def classify_content_api():
             current_time = get_current_time_str()
             
             # 创建主要内容（待办事项）
-            print(f"正在创建待办事项: 用户ID={session['user_id']}, 分类={classification['category']}, 子分类={forced_sub_category}, 内容={content[:50]}...")
+            print(f"正在创建待办事项: 用户ID={session['user_id']}, 分类={classification['category']}, 子分类={forced_sub_category}, 内容={processed_content[:50]}...")
             cursor.execute('''
                 INSERT INTO content (
                     user_id, title, content, content_type, category, tags,
@@ -1707,8 +1836,8 @@ def classify_content_api():
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ''', (
                 session['user_id'],
-                classification.get('title', content[:20]),
-                content,
+                classification.get('title', processed_content[:20]),
+                processed_content,
                 'text',
                 classification['category'],
                 json.dumps(classification.get('tags', [])),
@@ -2387,14 +2516,14 @@ def get_calendar_events():
         conn = sqlite3.connect('memomate.db')
         cursor = conn.cursor()
         
-        # 优化的查询：一次性获取指定日期范围内的所有相关事件
-        # 包括日历分类和待办事项分类的数据
+        # 优化的查询：只获取待办事项分类的数据
+        # 日历只显示待办事项看板中的内容
         query = '''
             SELECT id, title, content, category, due_date, due_time, priority, 
                    is_completed, created_at, updated_at, sub_category, tags
             FROM content 
             WHERE user_id = ? 
-            AND category IN ('calendar', 'todo')
+            AND category = 'todo'
             AND (is_deleted IS NULL OR is_deleted = 0)
             AND (
                 (due_date IS NOT NULL AND due_date BETWEEN ? AND ?) OR
@@ -2405,7 +2534,7 @@ def get_calendar_events():
                 CASE WHEN due_time IS NOT NULL THEN due_time ELSE '00:00' END
         '''
         
-        print(f"执行查询，用户ID: {session['user_id']}, 日期范围: {start_date} 到 {end_date}")
+        print(f"执行查询（仅待办事项），用户ID: {session['user_id']}, 日期范围: {start_date} 到 {end_date}")
         
         cursor.execute(query, (
             session['user_id'], 
@@ -2663,6 +2792,7 @@ def upload_files():
     
     files = request.files.getlist('files')
     uploaded_files = []
+    content_ids = []  # 保存所有文件的content_id
     
     for file in files:
         if file.filename == '':
@@ -2708,19 +2838,34 @@ def upload_files():
         ''', (session['user_id'], filename, f'上传的文件: {file.filename}', 
               'file', category, web_path, current_time, current_time))
         
+        content_id = cursor.lastrowid
+        content_ids.append(content_id)
+        
         conn.commit()
         conn.close()
         
         uploaded_files.append({
             'filename': filename,
             'original_name': file.filename,
-            'category': category
+            'category': category,
+            'content_id': content_id
         })
+    
+    # 为上传的文件生成分类信息，便于前端显示标签
+    # 获取第一个文件的分类作为主要分类
+    main_category = uploaded_files[0]['category'] if uploaded_files else 'files'
     
     return jsonify({
         'success': True,
         'files': uploaded_files,
-        'count': len(uploaded_files)
+        'count': len(uploaded_files),
+        'classification': {
+            'category': main_category,
+            'title': f'上传 {len(uploaded_files)} 个文件',
+            'tags': [],
+            'priority': 1
+        },
+        'content_id': content_ids[0] if content_ids else None
     })
 
 @app.route('/api/search')
@@ -2728,29 +2873,74 @@ def search_content():
     if 'user_id' not in session:
         return jsonify({'error': '未登录'}), 401
     
-    query = request.args.get('q', '')
+    query = request.args.get('q', '').strip()
     category = request.args.get('category', '')
     
     conn = sqlite3.connect('memomate.db')
     cursor = conn.cursor()
     
-    sql = '''
-        SELECT * FROM content 
-        WHERE user_id = ? AND (is_deleted IS NULL OR is_deleted = 0) AND (title LIKE ? OR content LIKE ?)
-    '''
-    params = [session['user_id'], f'%{query}%', f'%{query}%']
+    # 构建增强的搜索SQL - 支持多字段搜索
+    if query:
+        # 如果有查询关键词，在多个字段中搜索
+        sql = '''
+            SELECT * FROM content 
+            WHERE user_id = ? AND (is_deleted IS NULL OR is_deleted = 0) 
+            AND (
+                title LIKE ? OR 
+                content LIKE ? OR 
+                tags LIKE ? OR 
+                sub_category LIKE ? OR
+                file_path LIKE ?
+            )
+        '''
+        params = [
+            session['user_id'], 
+            f'%{query}%',  # title
+            f'%{query}%',  # content
+            f'%{query}%',  # tags
+            f'%{query}%',  # sub_category
+            f'%{query}%'   # file_path
+        ]
+    else:
+        # 如果没有查询关键词，只按分类过滤
+        sql = '''
+            SELECT * FROM content 
+            WHERE user_id = ? AND (is_deleted IS NULL OR is_deleted = 0)
+        '''
+        params = [session['user_id']]
     
+    # 添加分类过滤
     if category:
         sql += ' AND category = ?'
         params.append(category)
     
-    sql += ' ORDER BY created_at DESC LIMIT 50'
+    # 智能排序：优先级 + 相关性 + 时间
+    if query:
+        sql += '''
+            ORDER BY 
+                CASE 
+                    WHEN title LIKE ? THEN 1
+                    WHEN content LIKE ? THEN 2
+                    WHEN tags LIKE ? THEN 3
+                    WHEN sub_category LIKE ? THEN 4
+                    ELSE 5
+                END,
+                priority DESC,
+                created_at DESC 
+            LIMIT 100
+        '''
+        # 添加排序用的参数
+        params.extend([f'%{query}%', f'%{query}%', f'%{query}%', f'%{query}%'])
+    else:
+        sql += ' ORDER BY created_at DESC LIMIT 100'
+    
+    print(f"搜索查询: 关键词='{query}', 分类='{category}', 用户ID={session['user_id']}")
     
     cursor.execute(sql, params)
     content = cursor.fetchall()
     conn.close()
     
-    # 转换为字典格式  
+    # 转换为字典格式并增强数据  
     content_list = []
     for item in content:
         try:
@@ -2759,8 +2949,28 @@ def search_content():
             if item[6]:
                 try:
                     tags = json.loads(item[6]) if item[6] != '[]' else []
+                    if not isinstance(tags, list):
+                        tags = []
                 except json.JSONDecodeError:
                     tags = []
+            
+            # 计算搜索匹配度分数（用于前端排序优化）
+            match_score = 0
+            if query:
+                query_lower = query.lower()
+                title = (item[2] or '').lower()
+                content = (item[3] or '').lower()
+                tags_str = ' '.join(tags).lower()
+                sub_cat = (item[11] or '').lower()
+                
+                if query_lower in title:
+                    match_score += 10
+                if query_lower in content:
+                    match_score += 5
+                if query_lower in tags_str:
+                    match_score += 3
+                if query_lower in sub_cat:
+                    match_score += 2
             
             content_list.append({
                 'id': item[0],
@@ -2769,17 +2979,20 @@ def search_content():
                 'content_type': item[4] or 'text',
                 'category': item[5] or 'default',
                 'tags': tags,
+                'sub_category': item[11] or '',  # sub_category在索引11
                 'priority': item[14] if item[14] is not None else 1,  # priority在索引14
                 'due_date': item[12],  # due_date在索引12
                 'due_time': item[13],  # due_time在索引13
                 'is_completed': bool(item[15]) if item[15] is not None else False,  # is_completed在索引15
                 'file_path': item[7] or '',  # file_path在索引7
-                'created_at': item[10]  # created_at在索引10
+                'created_at': item[10],  # created_at在索引10
+                'match_score': match_score  # 搜索匹配度分数
             })
         except (IndexError, TypeError) as e:
             print(f"处理搜索结果时出错: {e}, item: {item}")
             continue
     
+    print(f"搜索完成: 找到 {len(content_list)} 条结果")
     return jsonify(content_list)
 
 @app.route('/api/content/delete', methods=['POST'])
@@ -2815,30 +3028,71 @@ def soft_delete_content():
     # 如果删除的是待办事项，同时查找并删除对应的日历事件
     if original_category == 'todo' and original_content:
         try:
-            # 查找相同内容的日历事件
-            search_conditions = ['user_id = ?', 'category = ?', 'content = ?', '(is_deleted IS NULL OR is_deleted = 0)']
-            search_params = [session['user_id'], 'calendar', original_content]
+            print(f"🔍 查找对应的日历事件进行同步删除: 内容='{original_content}', 日期={original_due_date}")
             
-            # 如果有具体的截止日期，也作为匹配条件
+            # 🆕 优化匹配逻辑：使用更灵活的匹配条件
+            deleted_calendar_count = 0
+            
+            # 策略1：精确匹配（内容+日期）
             if original_due_date:
-                search_conditions.append('due_date = ?')
-                search_params.append(original_due_date)
-            
-            search_sql = f"SELECT id FROM content WHERE {' AND '.join(search_conditions)}"
-            cursor.execute(search_sql, search_params)
-            calendar_events = cursor.fetchall()
-            
-            # 删除找到的对应日历事件
-            if calendar_events:
-                for calendar_row in calendar_events:
+                cursor.execute('''
+                    SELECT id, content FROM content 
+                    WHERE user_id = ? AND category = ? AND content = ? AND due_date = ?
+                    AND (is_deleted IS NULL OR is_deleted = 0)
+                ''', (session['user_id'], 'calendar', original_content, original_due_date))
+                exact_matches = cursor.fetchall()
+                
+                for calendar_row in exact_matches:
                     calendar_id = calendar_row[0]
                     cursor.execute('''
                         UPDATE content SET is_deleted = 1, deleted_at = ?, updated_at = ?
                         WHERE id = ? AND user_id = ?
                     ''', (current_time, current_time, calendar_id, session['user_id']))
-                    print(f"同步删除日历事件: {calendar_id}")
+                    deleted_calendar_count += 1
+                    print(f"✅ 精确匹配删除日历事件: {calendar_id}")
+            
+            # 策略2：如果精确匹配没找到，尝试内容匹配（只针对相同日期或无日期的事项）
+            if deleted_calendar_count == 0:
+                if original_due_date:
+                    # 有日期的情况：匹配内容和日期
+                    cursor.execute('''
+                        SELECT id, content FROM content 
+                        WHERE user_id = ? AND category = ? AND due_date = ?
+                        AND (is_deleted IS NULL OR is_deleted = 0)
+                        AND (content = ? OR content LIKE ?)
+                    ''', (session['user_id'], 'calendar', original_due_date, original_content, f'%{original_content.strip()}%'))
+                else:
+                    # 无日期的情况：只匹配内容
+                    cursor.execute('''
+                        SELECT id, content FROM content 
+                        WHERE user_id = ? AND category = ? AND due_date IS NULL
+                        AND (is_deleted IS NULL OR is_deleted = 0)
+                        AND (content = ? OR content LIKE ?)
+                    ''', (session['user_id'], 'calendar', original_content, f'%{original_content.strip()}%'))
+                
+                fuzzy_matches = cursor.fetchall()
+                
+                for calendar_row in fuzzy_matches:
+                    calendar_id = calendar_row[0]
+                    calendar_content = calendar_row[1]
+                    # 额外验证：确保内容相似度较高
+                    if (original_content.strip() in calendar_content or 
+                        calendar_content.strip() in original_content or
+                        original_content.strip() == calendar_content.strip()):
+                        cursor.execute('''
+                            UPDATE content SET is_deleted = 1, deleted_at = ?, updated_at = ?
+                            WHERE id = ? AND user_id = ?
+                        ''', (current_time, current_time, calendar_id, session['user_id']))
+                        deleted_calendar_count += 1
+                        print(f"✅ 模糊匹配删除日历事件: {calendar_id} ('{calendar_content}')")
+            
+            if deleted_calendar_count > 0:
+                print(f"🎯 成功同步删除了 {deleted_calendar_count} 个日历事件")
+            else:
+                print(f"⚠️ 未找到匹配的日历事件进行同步删除")
+                
         except Exception as e:
-            print(f"同步删除日历事件时出错: {e}")
+            print(f"❌ 同步删除日历事件时出错: {e}")
             # 即使日历同步删除失败，也不影响主要的删除操作
     # 备份快照
     try:
@@ -3644,12 +3898,37 @@ def view_shared_board(share_id):
     owner = cursor.fetchone()
     owner_name = owner[0] if owner else '未知用户'
     
-    # 获取分类内容
+    # 首先检查该分类是否有内容（包括已删除的）
+    cursor.execute('''
+        SELECT COUNT(*) as total_count,
+               COUNT(CASE WHEN is_deleted = 0 THEN 1 END) as active_count
+        FROM content
+        WHERE user_id = ? AND category = ?
+    ''', (user_id, category))
+    
+    count_result = cursor.fetchone()
+    total_count, active_count = count_result if count_result else (0, 0)
+    
+    print(f"[分享访问] 分享ID: {share_id}, 分类: {category}, 总内容数: {total_count}, 未删除内容数: {active_count}")
+    
+    # 如果有内容但都被删除了，返回特定错误
+    if total_count > 0 and active_count == 0:
+        conn.close()
+        return render_template('error.html', 
+                             error_message='分享的内容已被删除，无法访问。请联系分享者确认。'), 404
+    
+    # 如果分类本身就没有内容，返回另一种错误
+    if total_count == 0:
+        conn.close()
+        return render_template('error.html', 
+                             error_message=f'分享的{category}看板中没有任何内容。'), 404
+    
+    # 获取分类内容（未删除的）
     cursor.execute('''
         SELECT id, title, content, content_type, tags, priority, due_date, due_time, 
                is_completed, file_path, created_at, updated_at, sub_category
         FROM content
-        WHERE user_id = ? AND category = ? AND is_deleted = 0
+        WHERE user_id = ? AND category = ? AND (is_deleted IS NULL OR is_deleted = 0)
         ORDER BY created_at DESC
     ''', (user_id, category))
     
@@ -4037,6 +4316,94 @@ def download_file(content_id):
     finally:
         conn.close()
 
+# 分享文件下载路由
+@app.route('/download-shared/<share_id>/<int:content_id>')
+def download_shared_file(share_id, content_id):
+    """通过分享链接下载文件"""
+    conn = sqlite3.connect('memomate.db')
+    cursor = conn.cursor()
+    
+    try:
+        # 验证分享链接有效性
+        cursor.execute('''
+            SELECT user_id, expires_at, is_active
+            FROM board_shares
+            WHERE share_id = ? AND category = 'files'
+        ''', (share_id,))
+        
+        share_info = cursor.fetchone()
+        if not share_info:
+            return jsonify({'error': '分享链接无效'}), 404
+        
+        user_id, expires_at, is_active = share_info
+        
+        # 检查分享是否有效
+        if not is_active:
+            return jsonify({'error': '分享链接已被禁用'}), 403
+        
+        # 检查是否过期
+        if expires_at:
+            expire_time = datetime.fromisoformat(expires_at)
+            current_time = datetime.fromtimestamp(time.time())
+            if current_time > expire_time:
+                return jsonify({'error': '分享链接已过期'}), 403
+        
+        # 验证文件是否在分享列表中
+        cursor.execute('''
+            SELECT content
+            FROM share_comments
+            WHERE share_id = ? AND content_id = 0 AND commenter_name = 'system'
+        ''', (share_id,))
+        
+        file_ids_data = cursor.fetchone()
+        if not file_ids_data:
+            return jsonify({'error': '分享数据不存在'}), 404
+        
+        try:
+            file_ids = json.loads(file_ids_data[0])
+        except json.JSONDecodeError:
+            return jsonify({'error': '分享数据格式错误'}), 404
+        
+        if content_id not in file_ids:
+            return jsonify({'error': '文件不在分享列表中'}), 403
+        
+        # 获取文件信息
+        cursor.execute('''
+            SELECT file_path, title, content
+            FROM content
+            WHERE id = ? AND user_id = ? AND (is_deleted IS NULL OR is_deleted = 0)
+        ''', (content_id, user_id))
+        
+        file_info = cursor.fetchone()
+        if not file_info:
+            return jsonify({'error': '文件不存在'}), 404
+        
+        file_path, title, content = file_info
+        
+        if not file_path:
+            return jsonify({'error': '该内容没有关联文件'}), 400
+        
+        # 构建实际文件路径
+        actual_path = file_path.lstrip('/')
+        full_path = os.path.join(app.root_path, actual_path)
+        
+        if not os.path.exists(full_path):
+            return jsonify({'error': '文件不存在'}), 404
+        
+        # 获取原始文件名
+        original_filename = title
+        if not original_filename or original_filename == '无标题':
+            original_filename = os.path.basename(file_path)
+        
+        from flask import send_file
+        return send_file(full_path, as_attachment=True, download_name=original_filename)
+        
+    except Exception as e:
+        print(f"分享文件下载错误: {e}")
+        return jsonify({'error': '下载失败'}), 500
+    finally:
+        conn.close()
+
 # 批量文件分享
 @app.route('/api/share-files', methods=['POST'])
 def share_files():
@@ -4067,8 +4434,14 @@ def share_files():
         if len(files) != len(content_ids):
             return jsonify({'error': '部分文件不存在或无权限'}), 403
         
-        # 生成分享ID
-        share_id = str(uuid.uuid4())[:8]
+        # 生成唯一分享ID，确保不重复
+        import uuid
+        while True:
+            share_id = str(uuid.uuid4())[:8]
+            # 检查是否已存在
+            cursor.execute('SELECT COUNT(*) FROM board_shares WHERE share_id = ?', (share_id,))
+            if cursor.fetchone()[0] == 0:
+                break
         
         # 创建文件分享记录（复用board_shares表，category设为'files'） - 使用time包
         from datetime import timedelta
@@ -4111,7 +4484,7 @@ def view_shared_files(share_id):
     cursor = conn.cursor()
     
     try:
-        print(f"[分享访问] 访问分享ID: {share_id}")
+        print(f"[分享访问] 开始访问分享ID: {share_id}")
         
         # 获取分享信息
         cursor.execute('''
@@ -4124,8 +4497,18 @@ def view_shared_files(share_id):
         print(f"[分享访问] 查询分享信息结果: {share_info}")
         
         if not share_info:
-            print(f"[分享访问] 错误: 分享链接不存在 - {share_id}")
-            return render_template('error.html', error_message='分享链接不存在'), 404
+            print(f"[分享访问] 错误: 分享链接不存在 - 分享ID: {share_id}")
+            
+            # 检查是否存在该分享ID但category不是files
+            cursor.execute('SELECT category FROM board_shares WHERE share_id = ?', (share_id,))
+            other_category = cursor.fetchone()
+            if other_category:
+                print(f"[分享访问] 该分享ID存在但category是: {other_category[0]}")
+                return render_template('error.html', 
+                                     error_message=f'此链接用于分享{other_category[0]}内容，请使用正确的访问链接'), 400
+            
+            return render_template('error.html', 
+                                 error_message='分享链接不存在，请检查链接是否正确'), 404
         
         user_id, expires_at, is_active = share_info
         
@@ -4152,8 +4535,9 @@ def view_shared_files(share_id):
         print(f"[分享访问] 文件IDs查询结果: {file_ids_data}")
         
         if not file_ids_data:
-            print(f"[分享访问] 错误: 分享数据损坏 - 没有找到文件IDs")
-            return render_template('error.html', error_message='分享数据损坏'), 404
+            print(f"[分享访问] 错误: 分享数据损坏 - 没有找到文件IDs，分享ID: {share_id}")
+            return render_template('error.html', 
+                                 error_message='分享数据损坏，无法找到文件信息。可能是分享创建时出现了问题。'), 404
         
         try:
             file_ids = json.loads(file_ids_data[0])
@@ -4171,11 +4555,27 @@ def view_shared_files(share_id):
         ''', file_ids + [user_id])
         
         files = cursor.fetchall()
+        print(f"[分享访问] 查询到 {len(files)} 个文件，期望 {len(file_ids)} 个")
+        
+        # 检查是否有文件被删除或不存在
+        if len(files) != len(file_ids):
+            missing_ids = set(file_ids) - set(file[0] for file in files)
+            print(f"[分享访问] 警告: 部分文件不存在，缺失的文件IDs: {missing_ids}")
+        
+        if len(files) == 0:
+            print(f"[分享访问] 错误: 所有分享的文件都不存在或已被删除")
+            return render_template('error.html', 
+                                 error_message='分享的所有文件都已被删除或不存在，无法访问。请联系分享者确认。'), 404
+        
+        # 如果只有部分文件可用，在日志中记录但继续显示可用的文件
+        if len(files) < len(file_ids):
+            print(f"[分享访问] 部分文件已被删除，显示剩余的 {len(files)} 个文件")
         
         # 获取分享者信息
         cursor.execute('SELECT username FROM users WHERE id = ?', (user_id,))
         owner = cursor.fetchone()
         owner_name = owner[0] if owner else '未知用户'
+        print(f"[分享访问] 分享者: {owner_name} (ID: {user_id})")
         
         file_list = []
         for file_data in files:
@@ -4486,6 +4886,109 @@ def get_chat_history():
         return jsonify({'error': f'数据库查询失败: {str(e)}'}), 500
     except Exception as e:
         return jsonify({'error': f'查询失败: {str(e)}'}), 500
+
+@app.route('/api/chat/delete', methods=['POST'])
+def delete_conversation():
+    """删除单条聊天记录"""
+    if 'user_id' not in session:
+        return jsonify({'error': '未登录'}), 401
+    
+    data = request.get_json()
+    if not data:
+        return jsonify({'error': '请求数据为空'}), 400
+    
+    conversation_id = data.get('conversation_id')
+    if not conversation_id:
+        return jsonify({'error': '缺少对话ID'}), 400
+    
+    try:
+        conn = sqlite3.connect('memomate.db')
+        cursor = conn.cursor()
+        
+        # 首先验证这条对话是否属于当前用户
+        cursor.execute('''
+            SELECT id, message, response FROM conversations 
+            WHERE id = ? AND user_id = ?
+        ''', (conversation_id, session['user_id']))
+        
+        conversation = cursor.fetchone()
+        if not conversation:
+            conn.close()
+            return jsonify({'error': '对话记录不存在或无权限删除'}), 404
+        
+        # 删除对话记录
+        cursor.execute('''
+            DELETE FROM conversations 
+            WHERE id = ? AND user_id = ?
+        ''', (conversation_id, session['user_id']))
+        
+        conn.commit()
+        conn.close()
+        
+        return jsonify({
+            'success': True,
+            'message': '聊天记录已删除',
+            'deleted_id': conversation_id
+        })
+        
+    except sqlite3.Error as e:
+        return jsonify({'error': f'数据库操作失败: {str(e)}'}), 500
+    except Exception as e:
+        return jsonify({'error': f'删除失败: {str(e)}'}), 500
+
+@app.route('/api/calendar/clear-cache', methods=['POST'])
+def clear_calendar_cache():
+    """清理日历缓存API"""
+    if 'user_id' not in session:
+        return jsonify({'error': '未登录'}), 401
+    
+    try:
+        # 这里主要是触发前端清理缓存的信号
+        return jsonify({
+            'success': True,
+            'message': '日历缓存清理信号已发送',
+            'timestamp': get_current_time_str()
+        })
+    except Exception as e:
+        return jsonify({'error': f'清理缓存失败: {str(e)}'}), 500
+
+@app.route('/api/chat/clear-all', methods=['POST'])
+def clear_all_conversations():
+    """清空所有聊天记录"""
+    if 'user_id' not in session:
+        return jsonify({'error': '未登录'}), 401
+    
+    try:
+        conn = sqlite3.connect('memomate.db')
+        cursor = conn.cursor()
+        
+        # 检查当前用户的聊天记录数量
+        cursor.execute('SELECT COUNT(*) FROM conversations WHERE user_id = ?', (session['user_id'],))
+        count_before = cursor.fetchone()[0]
+        
+        # 删除当前用户的所有聊天记录
+        cursor.execute('DELETE FROM conversations WHERE user_id = ?', (session['user_id'],))
+        deleted_count = cursor.rowcount
+        
+        # 验证删除结果
+        cursor.execute('SELECT COUNT(*) FROM conversations WHERE user_id = ?', (session['user_id'],))
+        count_after = cursor.fetchone()[0]
+        
+        conn.commit()
+        conn.close()
+        
+        return jsonify({
+            'success': True,
+            'message': f'成功清空了 {deleted_count} 条聊天记录',
+            'deleted_count': deleted_count,
+            'count_before': count_before,
+            'count_after': count_after
+        })
+        
+    except sqlite3.Error as e:
+        return jsonify({'error': f'数据库操作失败: {str(e)}'}), 500
+    except Exception as e:
+        return jsonify({'error': f'清空聊天记录失败: {str(e)}'}), 500
 
 if __name__ == '__main__':
     init_db()

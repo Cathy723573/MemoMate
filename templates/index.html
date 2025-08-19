@@ -403,10 +403,11 @@ async function sendMessage() {
         }
         const aiMessageId = addMessage(response.response, 'ai');
         
-        // 标签选择界面已移除，改为在AI回复下方显示标签
+        // 为支持子分类的看板显示标签板块
         const classification = response.classification || {};
         const category = classification.category || 'todo';
-        if (typeof showAIResponseTags === 'function') {
+        const supportedCategories = ['files', 'images', 'todo', 'inspiration', 'links', 'password', 'custom'];
+        if (supportedCategories.includes(category) && typeof showAIResponseTags === 'function') {
             // 等待标签完全渲染后再滚动
             showAIResponseTags(category, response.content_id, response.response).then(() => {
                 // 标签渲染完成后滚动到底部
@@ -421,7 +422,7 @@ async function sendMessage() {
                 }, 100);
             });
         } else {
-            // 如果没有标签功能，直接滚动
+            // 如果不是文件/图片分类或没有标签功能，直接滚动
             setTimeout(() => {
                 scrollChatToBottom(true);
             }, 100);
@@ -530,29 +531,79 @@ function handleEnter(event) {
     }
 }
 
-// 清空聊天记录
-function clearChat() {
-    if (confirm('确定要清空所有对话记录吗？')) {
-        currentPage = 0;
-        hasMoreHistory = true;
+// 清空聊天记录（前端+后端完整清空）
+async function clearChat() {
+    if (!confirm('确定要清空所有对话记录吗？此操作不可恢复！')) {
+        return;
+    }
+    
+    try {
+        // 显示清空进度提示
         const chatHistory = document.getElementById('chat-history');
-        chatHistory.innerHTML = `
-            <!-- 加载更多历史消息按钮 -->
-            <div id="load-more-history" class="text-center py-4 hidden">
-                <button onclick="loadMoreHistory()" class="text-primary hover:text-primary-dark text-sm transition-colors flex items-center justify-center mx-auto">
-                    <i class="fas fa-chevron-up mr-2"></i>
-                    查看更多
-                </button>
-            </div>
-            
-            <!-- 欢迎消息 -->
-            <div id="welcome-message" class="flex justify-center">
-                <div class="bg-gradient-accent text-white px-4 py-2 rounded-full text-sm">
-                    <i class="fas fa-magic mr-2"></i>
-                    开始与AI助手对话，智能管理你的信息
-                </div>
+        const clearingMessage = document.createElement('div');
+        clearingMessage.className = 'flex justify-center';
+        clearingMessage.innerHTML = `
+            <div class="bg-blue-500 text-white px-4 py-2 rounded-full text-sm">
+                <i class="fas fa-spinner fa-spin mr-2"></i>
+                正在清空聊天记录...
             </div>
         `;
+        chatHistory.appendChild(clearingMessage);
+        
+        // 调用后端API清空聊天记录
+        const response = await fetch('/api/chat/clear-all', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            }
+        });
+        
+        const result = await response.json();
+        
+        if (response.ok && result.success) {
+            // 清空前端显示
+            currentPage = 0;
+            hasMoreHistory = true;
+            chatHistory.innerHTML = `
+                <!-- 加载更多历史消息按钮 -->
+                <div id="load-more-history" class="text-center py-4 hidden">
+                    <button onclick="loadMoreHistory()" class="text-primary hover:text-primary-dark text-sm transition-colors flex items-center justify-center mx-auto">
+                        <i class="fas fa-chevron-up mr-2"></i>
+                        查看更多
+                    </button>
+                </div>
+                
+                <!-- 欢迎消息 -->
+                <div id="welcome-message" class="flex justify-center">
+                    <div class="bg-gradient-accent text-white px-4 py-2 rounded-full text-sm">
+                        <i class="fas fa-magic mr-2"></i>
+                        开始与AI助手对话，智能管理你的信息
+                    </div>
+                </div>
+            `;
+            
+            // 清除历史查询结果
+            clearHistoryResults();
+            
+            // 显示成功提示
+            showToast(`聊天记录清空成功！已删除 ${result.deleted_count} 条记录`, 'success');
+            console.log('聊天记录清空完成:', result);
+            
+        } else {
+            throw new Error(result.error || '清空聊天记录失败');
+        }
+        
+    } catch (error) {
+        console.error('清空聊天记录失败:', error);
+        
+        // 移除清空进度提示
+        const clearingMessage = chatHistory.querySelector('.bg-blue-500');
+        if (clearingMessage) {
+            clearingMessage.parentElement.remove();
+        }
+        
+        // 显示错误提示
+        showToast('清空聊天记录失败：' + error.message, 'error');
     }
 }
 
@@ -895,10 +946,26 @@ async function confirmUpload() {
             
             const aiMessageId = addMessage(aiResponse, 'ai');
             
-            // 确保AI回复完全显示
-            setTimeout(() => {
-                scrollChatToBottom(true);
-            }, 150);
+            // 检查是否需要显示标签选择（支持子分类的看板）
+            const supportedCategories = ['files', 'images', 'todo', 'inspiration', 'links', 'password', 'custom'];
+            if (result.classification && supportedCategories.includes(result.classification.category) && typeof showAIResponseTags === 'function') {
+                // 显示标签选择板块
+                showAIResponseTags(result.classification.category, result.content_id, aiResponse).then(() => {
+                    setTimeout(() => {
+                        scrollChatToBottom(true);
+                    }, 100);
+                }).catch((error) => {
+                    console.error('标签渲染失败:', error);
+                    setTimeout(() => {
+                        scrollChatToBottom(true);
+                    }, 150);
+                });
+            } else {
+                // 确保AI回复完全显示
+                setTimeout(() => {
+                    scrollChatToBottom(true);
+                }, 150);
+            }
             
             // 保存对话历史到数据库
             await saveConversationToHistory(userMessage, aiResponse);
@@ -1256,12 +1323,10 @@ async function showAIResponseTags(category, contentId, aiResponse) {
     if (!tagsContainer) return;
     
     try {
-        // 获取对应分类的子标签
-        const response = await fetch(`/api/categories/${category}/subcategories`);
-        const subcategories = response.ok ? await response.json() : [];
-        
-        // 默认标签（包含"默认"和分类对应的子标签）
-        const defaultTags = ['默认', ...subcategories];
+        // 使用与看板界面一致的API获取子分类
+        const response = await fetch(`/api/subcategories?category=${category}`);
+        const data = response.ok ? await response.json() : {};
+        const subcategories = data.subcategories || [];
         
         // 创建标签显示区域（嵌入到对话框内部的简洁样式）
         const tagsHTML = `
@@ -1278,12 +1343,19 @@ async function showAIResponseTags(category, contentId, aiResponse) {
                 </div>
                 
                 <div class="flex flex-wrap gap-1.5" id="tags-display-${messageId}">
-                    ${defaultTags.map((tag, index) => `
+                    <!-- 默认标签（默认选中） -->
+                    <button onclick="selectTag('${messageId}', '', '${contentId}', '${category}')" 
+                            class="tag-button selected px-2.5 py-1 rounded-full text-xs border transition-colors bg-blue-500 text-white border-blue-500"
+                            data-tag="默认">
+                        默认
+                    </button>
+                    <!-- 其他子分类标签 -->
+                    ${subcategories.map(tag => `
                         <button onclick="selectTag('${messageId}', '${tag}', '${contentId}', '${category}')" 
-                                class="tag-button ${index === 0 ? 'selected' : ''} px-2.5 py-1 rounded-full text-xs border transition-colors ${index === 0 ? 'bg-blue-500 text-white border-blue-500' : 'bg-white text-gray-600 border-gray-300 hover:border-blue-400'}"
+                                class="tag-button px-2.5 py-1 rounded-full text-xs border transition-colors bg-white text-gray-600 border-gray-300 hover:border-blue-400"
                                 data-tag="${tag}">
-                ${tag}
-                </button>
+                            ${tag}
+                        </button>
                     `).join('')}
                 </div>
                 
@@ -1309,8 +1381,8 @@ async function showAIResponseTags(category, contentId, aiResponse) {
         
         tagsContainer.innerHTML = tagsHTML;
         
-        // 默认选中"默认"标签并保存
-        await saveSelectedTag(contentId, '默认', category);
+        // 默认选中"默认"标签并保存（保存为空字符串）
+        await saveSelectedTag(contentId, '', category);
         
         // 标签渲染完成后，确保滚动到底部显示完整内容
         setTimeout(() => {
@@ -1341,7 +1413,10 @@ async function selectTag(messageId, tag, contentId, category = null) {
     const tagButtons = tagsDisplay.querySelectorAll('.tag-button');
     
     tagButtons.forEach(button => {
-        if (button.dataset.tag === tag) {
+        // 对于"默认"标签，tag为空字符串，button.dataset.tag为"默认"
+        const isSelected = (tag === '' && button.dataset.tag === '默认') || (tag !== '' && button.dataset.tag === tag);
+        
+        if (isSelected) {
             button.classList.add('selected', 'bg-blue-500', 'text-white', 'border-blue-500');
             button.classList.remove('bg-white', 'text-gray-600', 'border-gray-300');
         } else {
@@ -1436,15 +1511,15 @@ async function saveNewCategory(messageId, category, contentId) {
     }
     
     try {
-        // 添加新的子分类
-        const response = await fetch('/api/categories/subcategories', {
+        // 添加新的子分类（使用与看板界面一致的API）
+        const response = await fetch('/api/subcategories', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
             },
             body: JSON.stringify({
                 category: category,
-                subcategory: newCategoryName
+                name: newCategoryName
             }),
         });
         
@@ -1626,8 +1701,13 @@ function selectCalendarDate(date) {
     selectedCalendarDate = date;
     renderCalendar(); // 重新渲染以显示选中状态
     
-    // 自动查询该日期的记录
-    const dateStr = date.toISOString().split('T')[0];
+    // 自动查询该日期的记录 - 修复时区问题，使用本地时间
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    const dateStr = `${year}-${month}-${day}`;
+    
+    console.log(`用户点击日期: ${date.toDateString()}, 查询日期: ${dateStr}`);
     queryHistoryByDay(dateStr);
 }
 
@@ -1670,7 +1750,13 @@ async function queryHistoryByDay(date) {
         if (response.ok) {
             const data = await response.json();
             displayHistoryResults(data.conversations, `${date} 的聊天记录`);
-            showQueryStatus(`找到 ${data.conversations.length} 条聊天记录`);
+            
+            // 更友好的状态显示
+            if (data.conversations.length === 0) {
+                showQueryStatus(`${date} 暂无聊天记录`);
+            } else {
+                showQueryStatus(`${date} 共有 ${data.conversations.length} 条聊天记录`);
+            }
         } else {
             throw new Error('查询失败');
         }
@@ -1689,14 +1775,8 @@ function displayHistoryResults(conversations, title) {
     // 清除现有的历史查询结果
     clearHistoryResults();
     
+    // 如果没有记录，不在左侧对话框显示任何内容
     if (conversations.length === 0) {
-        const noResultDiv = document.createElement('div');
-        noResultDiv.className = 'history-query-result text-center py-8 text-gray-500';
-        noResultDiv.innerHTML = `
-            <i class="fas fa-search text-3xl mb-4"></i>
-            <p>未找到符合条件的聊天记录</p>
-        `;
-        chatHistory.appendChild(noResultDiv);
         return;
     }
     
@@ -1711,13 +1791,19 @@ function displayHistoryResults(conversations, title) {
         // 用户消息
         if (conversation.user_message) {
             const userMessageDiv = document.createElement('div');
-            userMessageDiv.className = 'history-message history-query-result flex justify-end';
+            userMessageDiv.className = 'history-message history-query-result flex justify-end group';
+            userMessageDiv.setAttribute('data-conversation-id', conversation.id);
             userMessageDiv.innerHTML = `
-                <div class="max-w-md px-4 py-3 rounded-2xl shadow-card bg-gradient-primary text-white">
+                <div class="max-w-md px-4 py-3 rounded-2xl shadow-card bg-gradient-primary text-white relative">
                     <div class="message-meta text-white/60">
                         ${formatHistoryTime(conversation.created_at)}
                     </div>
                     <div>${escapeHtml(conversation.user_message)}</div>
+                    <button class="delete-conversation-btn absolute -top-2 -right-2 bg-red-500 text-white w-6 h-6 rounded-full text-xs opacity-0 group-hover:opacity-100 transition-opacity hover:bg-red-600" 
+                            onclick="deleteConversation(${conversation.id})" 
+                            title="删除此条对话">
+                        <i class="fas fa-times"></i>
+                    </button>
                 </div>
             `;
             chatHistory.appendChild(userMessageDiv);
@@ -1727,6 +1813,7 @@ function displayHistoryResults(conversations, title) {
         if (conversation.ai_response) {
             const aiMessageDiv = document.createElement('div');
             aiMessageDiv.className = 'history-message history-query-result flex justify-start';
+            aiMessageDiv.setAttribute('data-conversation-id', conversation.id);
             aiMessageDiv.innerHTML = `
                 <div class="max-w-md px-4 py-3 rounded-2xl shadow-card bg-white border border-gray-200">
                     <div class="flex items-start space-x-2">
@@ -1766,6 +1853,60 @@ function showQueryStatus(text) {
 function hideQueryStatus() {
     const statusDiv = document.getElementById('query-status');
     statusDiv.classList.add('hidden');
+}
+
+// 删除对话功能
+async function deleteConversation(conversationId) {
+    if (!confirm('确定要删除这条聊天记录吗？删除后无法恢复。')) {
+        return;
+    }
+    
+    try {
+        const response = await fetch('/api/chat/delete', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                conversation_id: conversationId
+            })
+        });
+        
+        if (response.ok) {
+            const data = await response.json();
+            
+            // 从界面中移除对应的消息
+            const messageElements = document.querySelectorAll(`[data-conversation-id="${conversationId}"]`);
+            messageElements.forEach(element => {
+                element.remove();
+            });
+            
+            showToast('聊天记录已删除', 'success');
+            
+            // 重新查询并更新显示
+            const currentDate = getCurrentDisplayDate();
+            if (currentDate) {
+                queryHistoryByDay(currentDate);
+            }
+        } else {
+            const errorData = await response.json();
+            throw new Error(errorData.error || '删除失败');
+        }
+    } catch (error) {
+        console.error('删除对话失败:', error);
+        showToast('删除聊天记录失败：' + error.message, 'error');
+    }
+}
+
+// 获取当前显示的日期
+function getCurrentDisplayDate() {
+    const separators = document.querySelectorAll('.query-separator');
+    if (separators.length > 0) {
+        const title = separators[separators.length - 1].getAttribute('data-title');
+        const match = title.match(/(\d{4}-\d{2}-\d{2})/);
+        return match ? match[1] : null;
+    }
+    return null;
 }
 
 function formatHistoryTime(timeString) {

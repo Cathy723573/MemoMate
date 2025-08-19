@@ -162,12 +162,18 @@
                             <!-- 内容 -->
                             {% if item.content %}
                                 <div class="text-gray-700 mb-4">
-                                    {% if item.content_type == 'link' %}
-                                        <a href="{{ item.content }}" target="_blank" rel="noopener noreferrer" 
-                                           class="text-blue-600 hover:text-blue-800 underline">
-                                            {{ item.content }}
-                                            <i class="fas fa-external-link-alt ml-1 text-xs"></i>
-                                        </a>
+                                    {% if category == 'links' %}
+                                        <div class="flex items-center justify-between bg-gray-50 p-3 rounded-lg">
+                                            <a href="{{ item.content }}" target="_blank" rel="noopener noreferrer" 
+                                               class="text-blue-600 hover:text-blue-800 underline flex-1 mr-3">
+                                                {{ item.content }}
+                                                <i class="fas fa-external-link-alt ml-1 text-xs"></i>
+                                            </a>
+                                            <button onclick="copyToClipboard('{{ item.content }}', this)" 
+                                                    class="px-3 py-1 bg-blue-500 text-white text-sm rounded-lg hover:bg-blue-600 transition-colors flex items-center">
+                                                <i class="fas fa-copy mr-1"></i>复制
+                                            </button>
+                                        </div>
                                     {% else %}
                                         <p class="whitespace-pre-wrap">{{ item.content }}</p>
                                     {% endif %}
@@ -561,6 +567,43 @@
             const form = document.querySelector('.fixed.inset-0.bg-black\\/50');
             if (form) {
                 form.remove();
+            }
+        }
+
+        // 复制到剪贴板
+        async function copyToClipboard(text, buttonElement) {
+            try {
+                await navigator.clipboard.writeText(text);
+                
+                // 临时改变按钮状态
+                const originalContent = buttonElement.innerHTML;
+                buttonElement.innerHTML = '<i class="fas fa-check mr-1"></i>已复制';
+                buttonElement.className = buttonElement.className.replace('bg-blue-500', 'bg-green-500').replace('hover:bg-blue-600', 'hover:bg-green-600');
+                
+                showNotification('链接已复制到剪贴板！', 'success');
+                
+                // 3秒后恢复按钮状态
+                setTimeout(() => {
+                    buttonElement.innerHTML = originalContent;
+                    buttonElement.className = buttonElement.className.replace('bg-green-500', 'bg-blue-500').replace('hover:bg-green-600', 'hover:bg-blue-600');
+                }, 3000);
+            } catch (err) {
+                console.error('复制失败:', err);
+                
+                // 降级处理：使用旧的API
+                try {
+                    const textArea = document.createElement('textarea');
+                    textArea.value = text;
+                    document.body.appendChild(textArea);
+                    textArea.select();
+                    document.execCommand('copy');
+                    document.body.removeChild(textArea);
+                    
+                    showNotification('链接已复制到剪贴板！', 'success');
+                } catch (fallbackErr) {
+                    console.error('降级复制也失败:', fallbackErr);
+                    showNotification('复制失败，请手动复制链接', 'error');
+                }
             }
         }
 
