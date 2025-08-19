@@ -15,8 +15,19 @@ app.secret_key = 'your-secret-key-here'
 app.config['UPLOAD_FOLDER'] = 'static/uploads'
 app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024  # 16MB max file size
 
+# 数据库路径配置
+DB_PATH = os.path.join('src', 'data', 'memomate.db')
+
 # 确保上传目录存在
 os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
+
+# 确保数据库目录存在
+os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
+
+# 数据库连接函数
+def get_db_connection():
+    """获取数据库连接"""
+    return sqlite3.connect(DB_PATH)
 
 # 时间工具函数
 def get_current_time_info():
@@ -202,7 +213,7 @@ def inject_time():
 
 # 数据库初始化
 def init_db():
-    conn = sqlite3.connect('memomate.db')
+    conn = get_db_connection()
     cursor = conn.cursor()
     
     # 用户表
@@ -401,7 +412,7 @@ def init_db():
 
 # 获取用户配置
 def get_user_config(user_id):
-    conn = sqlite3.connect('memomate.db')
+    conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute('SELECT * FROM config WHERE user_id = ?', (user_id,))
     config = cursor.fetchone()
@@ -1115,7 +1126,7 @@ def login():
         username = request.form['username']
         password = request.form['password']
         
-        conn = sqlite3.connect('memomate.db')
+        conn = get_db_connection()
         cursor = conn.cursor()
         cursor.execute('SELECT * FROM users WHERE username = ?', (username,))
         user = cursor.fetchone()
@@ -1139,7 +1150,7 @@ def register():
         email = request.form.get('email', '')
         
         # 使用更安全的数据库连接方式，避免锁定问题
-        conn = sqlite3.connect('memomate.db', timeout=30.0)
+        conn = get_db_connection()
         conn.execute('PRAGMA journal_mode=WAL')  # 使用WAL模式减少锁定
         cursor = conn.cursor()
         
@@ -1180,16 +1191,16 @@ def admin_fix_database():
         import time
         
         # 检查数据库文件是否存在
-        if not os.path.exists('memomate.db'):
+        if not os.path.exists(DB_PATH):
             return jsonify({'error': '数据库文件不存在'}), 500
         
         # 检查数据库文件权限
-        if not os.access('memomate.db', os.R_OK | os.W_OK):
+        if not os.access(DB_PATH, os.R_OK | os.W_OK):
             return jsonify({'error': '数据库文件权限不足'}), 500
         
         # 尝试连接数据库
         try:
-            conn = sqlite3.connect('memomate.db', timeout=10.0)
+            conn = get_db_connection()
             conn.execute('PRAGMA journal_mode=WAL')
             conn.execute('PRAGMA wal_checkpoint')  # 清理WAL文件
             conn.execute('PRAGMA optimize')       # 优化数据库
@@ -1239,7 +1250,7 @@ def admin_clear_all_data():
         return jsonify({'error': '权限不足'}), 403
     
     try:
-        conn = sqlite3.connect('memomate.db')
+        conn = get_db_connection()
         cursor = conn.cursor()
         
         current_user_id = session['user_id']
@@ -1305,7 +1316,7 @@ def config():
             if not test_api_connection(api_provider, api_key, text_model):
                 return jsonify({'success': False, 'error': '无法连接到指定的API，请检查密钥和配置'}), 400
             
-            conn = sqlite3.connect('memomate.db')
+            conn = get_db_connection()
             cursor = conn.cursor()
             
             backup_keys_json = json.dumps(backup_keys) if backup_keys else None
@@ -1392,7 +1403,7 @@ def chat():
 
     # 简单自定义看板规则：若命中关键字，则归入 custom 看板，并以看板名称作为子分类
     try:
-        conn_rules = sqlite3.connect('memomate.db')
+        conn_rules = get_db_connection()
         rule_cur = conn_rules.cursor()
         rule_cur.execute('SELECT name, rules_json FROM custom_boards WHERE user_id = ?', (session['user_id'],))
         rows = rule_cur.fetchall()
@@ -1412,7 +1423,7 @@ def chat():
         print(f"自定义看板规则匹配失败: {e}")
     
     # 保存内容
-    conn = sqlite3.connect('memomate.db')
+    conn = get_db_connection()
     cursor = conn.cursor()
     
     # 构建插入SQL - 使用统一的时间函数
@@ -1488,7 +1499,7 @@ def kanban():
         return redirect(url_for('login'))
     
     # 获取各类看板数据
-    conn = sqlite3.connect('memomate.db')
+    conn = get_db_connection()
     cursor = conn.cursor()
     
     cursor.execute('''
@@ -1523,7 +1534,7 @@ def get_content_by_category(category):
             return jsonify({'error': '需要验证保密区密码', 'require_vault_auth': True}), 403
     
     try:
-        conn = sqlite3.connect('memomate.db')
+        conn = get_db_connection()
         cursor = conn.cursor()
         
         sub_category = request.args.get('sub_category', None)
@@ -1623,7 +1634,7 @@ def get_subcategories():
     if 'user_id' not in session:
         return jsonify({'error': '未登录'}), 401
     category = request.args.get('category', '')
-    conn = sqlite3.connect('memomate.db')
+    conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute('SELECT name FROM subcategories WHERE user_id = ? AND category = ? ORDER BY name ASC', (session['user_id'], category))
     rows = cursor.fetchall()
@@ -1635,7 +1646,7 @@ def get_category_subcategories(category):
     if 'user_id' not in session:
         return jsonify({'error': '未登录'}), 401
     
-    conn = sqlite3.connect('memomate.db')
+    conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute('SELECT name FROM subcategories WHERE user_id = ? AND category = ? ORDER BY name ASC', (session['user_id'], category))
     rows = cursor.fetchall()
@@ -1653,7 +1664,7 @@ def add_subcategory():
     name = (data.get('name') or data.get('subcategory') or '').strip()
     if not category or not name:
         return jsonify({'error': '参数不完整'}), 400
-    conn = sqlite3.connect('memomate.db')
+    conn = get_db_connection()
     cursor = conn.cursor()
     try:
         cursor.execute('INSERT OR IGNORE INTO subcategories (user_id, category, name) VALUES (?, ?, ?)', (session['user_id'], category, name))
@@ -1677,7 +1688,7 @@ def add_category_subcategory():
     if not category or not subcategory:
         return jsonify({'error': '参数不完整'}), 400
     
-    conn = sqlite3.connect('memomate.db')
+    conn = get_db_connection()
     cursor = conn.cursor()
     try:
         # 检查是否已存在
@@ -1709,7 +1720,7 @@ def set_content_subcategory():
     sub_category = (data.get('sub_category') or '').strip()
     if not content_id:
         return jsonify({'error': '缺少内容ID'}), 400
-    conn = sqlite3.connect('memomate.db')
+    conn = get_db_connection()
     cursor = conn.cursor()
     # 使用统一的时间函数
     current_time = get_current_time_str()
@@ -1771,7 +1782,7 @@ def classify_content_api():
         
         # 如果提供了update_id，则更新现有内容的分类信息
         if update_id:
-            conn = sqlite3.connect('memomate.db')
+            conn = get_db_connection()
             cursor = conn.cursor()
             
             # 获取当前时间
@@ -1822,7 +1833,7 @@ def classify_content_api():
                 classification['due_time'] = due_time
             
             # 创建新内容
-            conn = sqlite3.connect('memomate.db')
+            conn = get_db_connection()
             cursor = conn.cursor()
             current_time = get_current_time_str()
             
@@ -2177,7 +2188,7 @@ def debug_database():
         return jsonify({'error': '未登录'}), 401
     
     try:
-        conn = sqlite3.connect('memomate.db')
+        conn = get_db_connection()
         cursor = conn.cursor()
         
         # 获取当前用户的所有内容
@@ -2513,7 +2524,7 @@ def get_calendar_events():
         return jsonify({'error': '缺少日期参数'}), 400
     
     try:
-        conn = sqlite3.connect('memomate.db')
+        conn = get_db_connection()
         cursor = conn.cursor()
         
         # 优化的查询：只获取待办事项分类的数据
@@ -2624,7 +2635,7 @@ def add_calendar_event():
         if not classification.get('due_date'):
             classification['due_date'] = datetime.now().strftime('%Y-%m-%d')
         
-        conn = sqlite3.connect('memomate.db')
+        conn = get_db_connection()
         cursor = conn.cursor()
         
         # 获取当前时间
@@ -2688,7 +2699,7 @@ def debug_todo_calendar_sync():
         return jsonify({'error': '未登录'}), 401
     
     try:
-        conn = sqlite3.connect('memomate.db')
+        conn = get_db_connection()
         cursor = conn.cursor()
         
         # 获取今天的日期
@@ -2761,7 +2772,7 @@ def get_stats():
     if 'user_id' not in session:
         return jsonify({'error': '未登录'}), 401
     
-    conn = sqlite3.connect('memomate.db')
+    conn = get_db_connection()
     cursor = conn.cursor()
     
     cursor.execute('''
@@ -2826,7 +2837,7 @@ def upload_files():
             pass
         
         # 保存文件信息到数据库
-        conn = sqlite3.connect('memomate.db')
+        conn = get_db_connection()
         cursor = conn.cursor()
         
         # 使用Python time包获取当前时间
@@ -2876,7 +2887,7 @@ def search_content():
     query = request.args.get('q', '').strip()
     category = request.args.get('category', '')
     
-    conn = sqlite3.connect('memomate.db')
+    conn = get_db_connection()
     cursor = conn.cursor()
     
     # 构建增强的搜索SQL - 支持多字段搜索
@@ -3003,7 +3014,7 @@ def soft_delete_content():
     content_id = data.get('id')
     if not content_id:
         return jsonify({'error': '缺少内容ID'}), 400
-    conn = sqlite3.connect('memomate.db')
+    conn = get_db_connection()
     cursor = conn.cursor()
     # 读取原始内容
     cursor.execute('SELECT * FROM content WHERE id = ? AND user_id = ?', (content_id, session['user_id']))
@@ -3096,7 +3107,7 @@ def soft_delete_content():
             # 即使日历同步删除失败，也不影响主要的删除操作
     # 备份快照
     try:
-        colnames = [d[1] for d in sqlite3.connect('memomate.db').execute('PRAGMA table_info(content)')]
+        colnames = [d[1] for d in get_db_connection().execute('PRAGMA table_info(content)')]
     except Exception:
         colnames = []
     snapshot = {}
@@ -3115,7 +3126,7 @@ def soft_delete_content():
 def list_recycle_bin():
     if 'user_id' not in session:
         return jsonify({'error': '未登录'}), 401
-    conn = sqlite3.connect('memomate.db')
+    conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute('SELECT id, content_id, snapshot_json, deleted_at FROM recycle_bin WHERE user_id = ? ORDER BY deleted_at DESC', (session['user_id'],))
     rows = cursor.fetchall()
@@ -3133,7 +3144,7 @@ def list_recycle_bin():
 def clear_recycle_bin():
     if 'user_id' not in session:
         return jsonify({'error': '未登录'}), 401
-    conn = sqlite3.connect('memomate.db')
+    conn = get_db_connection()
     cursor = conn.cursor()
     # 永久删除对应内容并清空回收站
     cursor.execute('DELETE FROM content WHERE user_id = ? AND (is_deleted = 1)', (session['user_id'],))
@@ -3146,7 +3157,7 @@ def clear_recycle_bin():
 def restore_all_recycle_bin():
     if 'user_id' not in session:
         return jsonify({'error': '未登录'}), 401
-    conn = sqlite3.connect('memomate.db')
+    conn = get_db_connection()
     cursor = conn.cursor()
     # 使用统一的时间函数
     current_time = get_current_time_str()
@@ -3196,7 +3207,7 @@ def restore_selected():
         return jsonify({'error': '缺少选择项'}), 400
     placeholders = ','.join(['?'] * len(content_ids))
     params = content_ids + [session['user_id']]
-    conn = sqlite3.connect('memomate.db')
+    conn = get_db_connection()
     cursor = conn.cursor()
     # 使用统一的时间函数
     current_time = get_current_time_str()
@@ -3253,7 +3264,7 @@ def delete_selected_permanently():
     if not isinstance(content_ids, list) or len(content_ids) == 0:
         return jsonify({'error': '缺少选择项'}), 400
     placeholders = ','.join(['?'] * len(content_ids))
-    conn = sqlite3.connect('memomate.db')
+    conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute(f'DELETE FROM content WHERE id IN ({placeholders}) AND user_id = ?', content_ids + [session['user_id']])
     cursor.execute(f'DELETE FROM recycle_bin WHERE content_id IN ({placeholders}) AND user_id = ?', content_ids + [session['user_id']])
@@ -3270,7 +3281,7 @@ def get_conversations():
     limit = int(request.args.get('limit', 20))
     offset = page * limit
     
-    conn = sqlite3.connect('memomate.db')
+    conn = get_db_connection()
     cursor = conn.cursor()
     
     # 使用子查询获取正确的分页和排序
@@ -3311,7 +3322,7 @@ def toggle_todo():
     content_id = data.get('id')
     is_completed = data.get('is_completed', False)
     
-    conn = sqlite3.connect('memomate.db')
+    conn = get_db_connection()
     cursor = conn.cursor()
     
     try:
@@ -3397,7 +3408,7 @@ def get_content_by_id(content_id):
     if 'user_id' not in session:
         return jsonify({'error': '未登录'}), 401
     
-    conn = sqlite3.connect('memomate.db')
+    conn = get_db_connection()
     cursor = conn.cursor()
     
     try:
@@ -3466,7 +3477,7 @@ def update_content_by_id(content_id):
     if not title and not content:
         return jsonify({'error': '标题和内容不能都为空'}), 400
     
-    conn = sqlite3.connect('memomate.db')
+    conn = get_db_connection()
     cursor = conn.cursor()
     
     try:
@@ -3514,7 +3525,7 @@ def update_content_tags():
     if not content_id:
         return jsonify({'error': '缺少内容ID'}), 400
     
-    conn = sqlite3.connect('memomate.db')
+    conn = get_db_connection()
     cursor = conn.cursor()
     
     try:
@@ -3558,7 +3569,7 @@ def save_conversation():
     if not message or not response_text:
         return jsonify({'error': '消息内容不能为空'}), 400
     
-    conn = sqlite3.connect('memomate.db')
+    conn = get_db_connection()
     cursor = conn.cursor()
     
     try:
@@ -3586,7 +3597,7 @@ def check_vault_password():
     if 'user_id' not in session:
         return jsonify({'error': '未登录'}), 401
     
-    conn = sqlite3.connect('memomate.db')
+    conn = get_db_connection()
     cursor = conn.cursor()
     
     try:
@@ -3627,7 +3638,7 @@ def set_vault_password():
     if len(password) < 4:
         return jsonify({'error': '密码长度至少4位'}), 400
     
-    conn = sqlite3.connect('memomate.db')
+    conn = get_db_connection()
     cursor = conn.cursor()
     
     try:
@@ -3661,7 +3672,7 @@ def verify_vault_password():
     if not password:
         return jsonify({'error': '请输入密码'}), 400
     
-    conn = sqlite3.connect('memomate.db')
+    conn = get_db_connection()
     cursor = conn.cursor()
     
     try:
@@ -3706,7 +3717,7 @@ def reset_vault_password():
     if len(new_password) < 4:
         return jsonify({'error': '新密码长度至少4位'}), 400
     
-    conn = sqlite3.connect('memomate.db')
+    conn = get_db_connection()
     cursor = conn.cursor()
     
     try:
@@ -3771,7 +3782,7 @@ def create_share():
         current_time = datetime.fromtimestamp(time.time())
         expires_at = (current_time + timedelta(days=expires_days)).isoformat()
     
-    conn = sqlite3.connect('memomate.db')
+    conn = get_db_connection()
     cursor = conn.cursor()
     
     try:
@@ -3804,7 +3815,7 @@ def get_my_shares():
     if 'user_id' not in session:
         return jsonify({'error': '未登录'}), 401
     
-    conn = sqlite3.connect('memomate.db')
+    conn = get_db_connection()
     cursor = conn.cursor()
     
     cursor.execute('''
@@ -3841,7 +3852,7 @@ def update_share(share_id):
     data = request.get_json()
     is_active = data.get('is_active')
     
-    conn = sqlite3.connect('memomate.db')
+    conn = get_db_connection()
     cursor = conn.cursor()
     
     cursor.execute('''
@@ -3861,7 +3872,7 @@ def update_share(share_id):
 @app.route('/share/<share_id>')
 def view_shared_board(share_id):
     """查看分享的看板"""
-    conn = sqlite3.connect('memomate.db')
+    conn = get_db_connection()
     cursor = conn.cursor()
     
     # 获取分享信息
@@ -3974,7 +3985,7 @@ def add_shared_content():
     if not all([share_id, title, category]):
         return jsonify({'error': '缺少必要参数'}), 400
     
-    conn = sqlite3.connect('memomate.db')
+    conn = get_db_connection()
     cursor = conn.cursor()
     
     try:
@@ -4031,7 +4042,7 @@ def update_shared_content(content_id):
     if not all([share_id, title]):
         return jsonify({'error': '缺少必要参数'}), 400
     
-    conn = sqlite3.connect('memomate.db')
+    conn = get_db_connection()
     cursor = conn.cursor()
     
     try:
@@ -4092,7 +4103,7 @@ def delete_shared_content(content_id):
     if not share_id:
         return jsonify({'error': '缺少分享ID'}), 400
     
-    conn = sqlite3.connect('memomate.db')
+    conn = get_db_connection()
     cursor = conn.cursor()
     
     try:
@@ -4157,7 +4168,7 @@ def add_shared_comment():
     if not all([share_id, item_id, content]):
         return jsonify({'error': '缺少必要参数'}), 400
     
-    conn = sqlite3.connect('memomate.db')
+    conn = get_db_connection()
     cursor = conn.cursor()
     
     try:
@@ -4211,7 +4222,7 @@ def get_shared_comments(content_id):
     if not share_id:
         return jsonify({'error': '缺少分享ID'}), 400
     
-    conn = sqlite3.connect('memomate.db')
+    conn = get_db_connection()
     cursor = conn.cursor()
     
     try:
@@ -4275,7 +4286,7 @@ def download_file(content_id):
     if 'user_id' not in session:
         return jsonify({'error': '未登录'}), 401
     
-    conn = sqlite3.connect('memomate.db')
+    conn = get_db_connection()
     cursor = conn.cursor()
     
     try:
@@ -4320,7 +4331,7 @@ def download_file(content_id):
 @app.route('/download-shared/<share_id>/<int:content_id>')
 def download_shared_file(share_id, content_id):
     """通过分享链接下载文件"""
-    conn = sqlite3.connect('memomate.db')
+    conn = get_db_connection()
     cursor = conn.cursor()
     
     try:
@@ -4417,7 +4428,7 @@ def share_files():
     if not content_ids:
         return jsonify({'error': '请选择要分享的文件'}), 400
     
-    conn = sqlite3.connect('memomate.db')
+    conn = get_db_connection()
     cursor = conn.cursor()
     
     try:
@@ -4480,7 +4491,7 @@ def share_files():
 @app.route('/files/<share_id>')
 def view_shared_files(share_id):
     """查看分享的文件"""
-    conn = sqlite3.connect('memomate.db')
+    conn = get_db_connection()
     cursor = conn.cursor()
     
     try:
@@ -4605,7 +4616,7 @@ def get_custom_boards():
     if 'user_id' not in session:
         return jsonify({'error': '未登录'}), 401
     
-    conn = sqlite3.connect('memomate.db')
+    conn = get_db_connection()
     cursor = conn.cursor()
     
     try:
@@ -4666,7 +4677,7 @@ def create_custom_board():
     except json.JSONDecodeError:
         return jsonify({'error': '规则格式错误'}), 400
     
-    conn = sqlite3.connect('memomate.db')
+    conn = get_db_connection()
     cursor = conn.cursor()
     
     try:
@@ -4717,7 +4728,7 @@ def update_custom_board(board_id):
     except json.JSONDecodeError:
         return jsonify({'error': '规则格式错误'}), 400
     
-    conn = sqlite3.connect('memomate.db')
+    conn = get_db_connection()
     cursor = conn.cursor()
     
     try:
@@ -4761,7 +4772,7 @@ def delete_custom_board(board_id):
     if 'user_id' not in session:
         return jsonify({'error': '未登录'}), 401
     
-    conn = sqlite3.connect('memomate.db')
+    conn = get_db_connection()
     cursor = conn.cursor()
     
     try:
@@ -4837,7 +4848,7 @@ def get_chat_history():
         if start_datetime > end_datetime:
             return jsonify({'error': '开始时间不能晚于结束时间'}), 400
         
-        conn = sqlite3.connect('memomate.db')
+        conn = get_db_connection()
         cursor = conn.cursor()
         
         # 查询指定时间段的对话记录
@@ -4902,7 +4913,7 @@ def delete_conversation():
         return jsonify({'error': '缺少对话ID'}), 400
     
     try:
-        conn = sqlite3.connect('memomate.db')
+        conn = get_db_connection()
         cursor = conn.cursor()
         
         # 首先验证这条对话是否属于当前用户
@@ -4959,7 +4970,7 @@ def clear_all_conversations():
         return jsonify({'error': '未登录'}), 401
     
     try:
-        conn = sqlite3.connect('memomate.db')
+        conn = get_db_connection()
         cursor = conn.cursor()
         
         # 检查当前用户的聊天记录数量

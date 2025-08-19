@@ -126,7 +126,12 @@ AIhacker/
 ├── app.py                 # Flask主应用
 ├── requirements.txt       # Python依赖
 ├── README.md             # 项目文档
-├── memomate.db           # SQLite数据库（自动创建）
+├── src/
+│   ├── data/
+│   │   └── memomate.db  # SQLite数据库（自动创建）
+│   ├── app.py           # Flask主应用
+│   ├── run.py           # 应用启动文件
+│   └── start.bat        # Windows启动脚本
 ├── templates/            # HTML模板
 │   ├── base.html        # 基础模板
 │   ├── index.html       # 主页面
