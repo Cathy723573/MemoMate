@@ -1887,6 +1887,509 @@ async function loadKanbanContent(type) {
                 content.appendChild(controlBar);
             }
             
+            // 如果是备忘录类型，添加批量操作控制栏
+            else if (contentType === 'inspiration') {
+                // 创建批量操作控制栏
+                const controlBar = document.createElement('div');
+                controlBar.className = 'flex items-center justify-between mb-4 p-3 bg-gray-50 rounded-lg border';
+                controlBar.innerHTML = `
+                    <div class="flex items-center space-x-4">
+                        <label class="flex items-center space-x-2 cursor-pointer">
+                            <input type="checkbox" id="select-all-inspiration" 
+                                   class="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                                   onchange="toggleSelectAllInspiration(this.checked)" />
+                            <span class="text-sm font-medium text-gray-700">全选</span>
+                        </label>
+                        <span class="text-sm text-gray-500" id="selection-count">已选择 0 项</span>
+                        <button id="batch-delete-inspiration-btn" 
+                                class="px-3 py-1.5 bg-red-500 text-white text-sm rounded-lg hover:bg-red-600 transition-colors disabled:bg-gray-300 disabled:cursor-not-allowed"
+                                onclick="deleteBatchInspiration()" disabled>
+                            <i class="fas fa-trash mr-1"></i>删除选中
+                        </button>
+                    </div>
+                    <div class="text-sm text-gray-500">
+                        共 ${items.length} 条备忘录
+                    </div>
+                `;
+                content.appendChild(controlBar);
+            }
+            
+            // 如果是保密区类型，添加批量操作控制栏
+            else if (contentType === 'password') {
+                // 创建批量操作控制栏
+                const controlBar = document.createElement('div');
+                controlBar.className = 'flex items-center justify-between mb-4 p-3 bg-gray-50 rounded-lg border';
+                controlBar.innerHTML = `
+                    <div class="flex items-center space-x-4">
+                        <label class="flex items-center space-x-2 cursor-pointer">
+                            <input type="checkbox" id="select-all-password" 
+                                   class="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                                   onchange="toggleSelectAllPassword(this.checked)" />
+                            <span class="text-sm font-medium text-gray-700">全选</span>
+                        </label>
+                        <span class="text-sm text-gray-500" id="selection-count">已选择 0 项</span>
+                        <button id="batch-delete-password-btn" 
+                                class="px-3 py-1.5 bg-red-500 text-white text-sm rounded-lg hover:bg-red-600 transition-colors disabled:bg-gray-300 disabled:cursor-not-allowed"
+                                onclick="deleteBatchPassword()" disabled>
+                            <i class="fas fa-trash mr-1"></i>删除选中
+                        </button>
+                    </div>
+                    <div class="text-sm text-gray-500">
+                        共 ${items.length} 项保密内容
+                    </div>
+                `;
+                content.appendChild(controlBar);
+            }
+            
+            // 如果是自定义看板类型，添加批量操作控制栏
+            else if (contentType === 'custom') {
+                // 创建批量操作控制栏
+                const controlBar = document.createElement('div');
+                controlBar.className = 'flex items-center justify-between mb-4 p-3 bg-gray-50 rounded-lg border';
+                controlBar.innerHTML = `
+                    <div class="flex items-center space-x-4">
+                        <label class="flex items-center space-x-2 cursor-pointer">
+                            <input type="checkbox" id="select-all-custom" 
+                                   class="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                                   onchange="toggleSelectAllCustom(this.checked)" />
+                            <span class="text-sm font-medium text-gray-700">全选</span>
+                        </label>
+                        <span class="text-sm text-gray-500" id="selection-count">已选择 0 项</span>
+                        <button id="batch-delete-custom-btn" 
+                                class="px-3 py-1.5 bg-red-500 text-white text-sm rounded-lg hover:bg-red-600 transition-colors disabled:bg-gray-300 disabled:cursor-not-allowed"
+                                onclick="deleteBatchCustom()" disabled>
+                            <i class="fas fa-trash mr-1"></i>删除选中
+                        </button>
+                    </div>
+                    <div class="text-sm text-gray-500">
+                        共 ${items.length} 项自定义内容
+                    </div>
+                `;
+                content.appendChild(controlBar);
+                
+                // 自定义看板：根据内容的实际类型进行分组显示
+                const groupedItems = {
+                    files: [],
+                    images: [],
+                    links: [],
+                    todo: [],
+                    inspiration: [],
+                    custom: []
+                };
+                
+                // 根据内容的实际category进行分组
+                items.forEach(item => {
+                    const actualCategory = item.category || 'custom';
+                    if (groupedItems.hasOwnProperty(actualCategory)) {
+                        groupedItems[actualCategory].push(item);
+                    } else {
+                        groupedItems.custom.push(item);
+                    }
+                });
+                
+                // 显示文件类型内容
+                if (groupedItems.files.length > 0) {
+                    const filesSection = document.createElement('div');
+                    filesSection.className = 'mb-6';
+                    filesSection.innerHTML = `
+                        <h3 class="text-lg font-semibold text-gray-800 mb-3 flex items-center">
+                            <i class="fas fa-folder text-indigo-500 mr-2"></i>文件 (${groupedItems.files.length})
+                        </h3>
+                    `;
+                    
+                    const filesGrid = document.createElement('div');
+                    filesGrid.className = 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4';
+                    
+                    groupedItems.files.forEach(item => {
+                        const gridItem = document.createElement('div');
+                        gridItem.className = 'gallery-grid-item';
+                        
+                        const fileName = item.file_path ? item.file_path.split('/').pop() : (item.title || '未知文件');
+                        const fileExt = fileName.split('.').pop().toLowerCase();
+                        
+                        const fileIcons = {
+                            'pdf': 'fas fa-file-pdf text-red-500',
+                            'doc': 'fas fa-file-word text-blue-500',
+                            'docx': 'fas fa-file-word text-blue-500',
+                            'xls': 'fas fa-file-excel text-green-500',
+                            'xlsx': 'fas fa-file-excel text-green-500',
+                            'ppt': 'fas fa-file-powerpoint text-orange-500',
+                            'pptx': 'fas fa-file-powerpoint text-orange-500',
+                            'txt': 'fas fa-file-alt text-gray-500',
+                            'zip': 'fas fa-file-archive text-purple-500',
+                            'rar': 'fas fa-file-archive text-purple-500',
+                            'jpg': 'fas fa-file-image text-pink-500',
+                            'jpeg': 'fas fa-file-image text-pink-500',
+                            'png': 'fas fa-file-image text-pink-500',
+                            'gif': 'fas fa-file-image text-pink-500'
+                        };
+                        
+                        const fileIcon = fileIcons[fileExt] || 'fas fa-file text-gray-400';
+                        
+                        gridItem.innerHTML = `
+                            <div class="gallery-image-container">
+                                <div class="gallery-image bg-gradient-to-br from-gray-50 to-gray-100 flex items-center justify-center">
+                                    <div class="text-center">
+                                        <i class="${fileIcon} text-6xl mb-3"></i>
+                                        <p class="text-xs text-gray-500 font-medium">.${fileExt.toUpperCase()}</p>
+                                    </div>
+                                </div>
+                                <div class="gallery-overlay">
+                                    <div class="gallery-zoom-icon">
+                                        <i class="fas fa-download"></i>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="gallery-content">
+                                <div class="gallery-actions">
+                                    <div class="flex items-center space-x-2">
+                                        <i class="fas fa-file text-blue-500"></i>
+                                        <label class="flex items-center space-x-1 cursor-pointer">
+                                            <input type="checkbox" class="custom-selection-checkbox" data-custom-id="${item.id}" 
+                                                   onchange="updateCustomSelectionUI()" />
+                                            <span class="text-xs text-gray-500">选择</span>
+                                        </label>
+                                    </div>
+                                    <div class="flex space-x-1">
+                                        <a href="/download/${item.id}" class="gallery-action-btn" title="下载">
+                                            <i class="fas fa-download"></i>
+                                        </a>
+                                        <button onclick="editItem(${item.id})" class="gallery-action-btn" title="编辑">
+                                            <i class="fas fa-edit"></i>
+                                        </button>
+                                        <button onclick="deleteItem(${item.id})" class="gallery-action-btn" title="删除">
+                                            <i class="fas fa-trash"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                                <div class="text-sm font-medium text-gray-800 mb-1 line-clamp-2" title="${fileName}">
+                                    ${fileName}
+                                </div>
+                                <div class="text-xs text-gray-500 mb-2">
+                                    ${formatDateTime(item.created_at)}
+                                </div>
+                                ${item.content && item.content.trim() ? `
+                                    <div class="text-xs text-gray-600 line-clamp-2" title="${item.content}">
+                                        ${item.content}
+                                    </div>
+                                ` : ''}
+                            </div>
+                        `;
+                        
+                        filesGrid.appendChild(gridItem);
+                    });
+                    
+                    filesSection.appendChild(filesGrid);
+                    content.appendChild(filesSection);
+                }
+                
+                // 显示图片类型内容
+                if (groupedItems.images.length > 0) {
+                    const imagesSection = document.createElement('div');
+                    imagesSection.className = 'mb-6';
+                    imagesSection.innerHTML = `
+                        <h3 class="text-lg font-semibold text-gray-800 mb-3 flex items-center">
+                            <i class="fas fa-images text-pink-500 mr-2"></i>图片 (${groupedItems.images.length})
+                        </h3>
+                    `;
+                    
+                    const imagesGrid = document.createElement('div');
+                    imagesGrid.className = 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4';
+                    
+                    groupedItems.images.forEach(item => {
+                        const gridItem = document.createElement('div');
+                        gridItem.className = 'gallery-grid-item';
+                        
+                        const tags = item.tags && item.tags.length > 0 ? 
+                            item.tags.map(tag => `<span class="gallery-tag">${tag}</span>`).join(' ') : '';
+                        
+                        let imageContent = '';
+                        if (item.content_type === 'file' && item.file_path) {
+                            const thumbUrl = item.file_path.startsWith('/') ? item.file_path : '/' + item.file_path;
+                            imageContent = `
+                                <div class="gallery-image-container cursor-pointer" onclick="openImagePreview('${thumbUrl}')">
+                                    <img src="${thumbUrl}" alt="${item.title || ''}" 
+                                         class="gallery-image"
+                                         onerror="this.src='data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjAwIiBoZWlnaHQ9IjIwMCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cmVjdCB3aWR0aD0iMTAwJSIgaGVpZ2h0PSIxMDAlIiBmaWxsPSIjZjNmNGY2Ii8+PHRleHQgeD0iNTAlIiB5PSI1MCUiIGZvbnQtZmFtaWx5PSJBcmlhbCwgc2Fucy1zZXJpZiIgZm9udC1zaXplPSIxNiIgZmlsbD0iIzY0NzQ4YiIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZHk9Ii4zZW0iPueUm+eJh+acquWKoOi9veWksei0pTwvdGV4dD48L3N2Zz4='; this.onerror=null;" />
+                                    <div class="gallery-overlay">
+                                        <div class="gallery-zoom-icon">
+                                            <i class="fas fa-search-plus"></i>
+                                        </div>
+                                    </div>
+                                </div>
+                            `;
+                        } else {
+                            imageContent = `
+                                <div class="gallery-image-container">
+                                    <div class="gallery-image bg-gradient-to-br from-gray-100 to-gray-200 flex items-center justify-center">
+                                        <div class="text-center text-gray-400">
+                                            <i class="fas fa-image text-4xl mb-2"></i>
+                                            <p class="text-sm">无图片</p>
+                                        </div>
+                                    </div>
+                                </div>
+                            `;
+                        }
+                        
+                        gridItem.innerHTML = `
+                            ${imageContent}
+                            <div class="gallery-content">
+                                <div class="gallery-actions">
+                                    <div class="flex items-center space-x-2">
+                                        <i class="fas fa-image text-pink-500"></i>
+                                        <label class="flex items-center space-x-1 cursor-pointer">
+                                            <input type="checkbox" class="custom-selection-checkbox" data-custom-id="${item.id}" 
+                                                   onchange="updateCustomSelectionUI()" />
+                                            <span class="text-xs text-gray-500">选择</span>
+                                        </label>
+                                    </div>
+                                    <div class="flex space-x-1">
+                                        <a href="/download/${item.id}" class="gallery-action-btn" title="下载">
+                                            <i class="fas fa-download"></i>
+                                        </a>
+                                        <button onclick="editItem(${item.id})" class="gallery-action-btn" title="编辑">
+                                            <i class="fas fa-edit"></i>
+                                        </button>
+                                        <button onclick="deleteItem(${item.id})" class="gallery-action-btn" title="删除">
+                                            <i class="fas fa-trash"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                                <div class="text-sm font-medium text-gray-800 mb-1 line-clamp-2" title="${item.title || ''}">
+                                    ${item.title || '无标题'}
+                                </div>
+                                <div class="text-xs text-gray-500 mb-2">
+                                    ${formatDateTime(item.created_at)}
+                                </div>
+                                ${tags ? `<div class="flex flex-wrap gap-1 mb-2">${tags}</div>` : ''}
+                                ${item.content && item.content.trim() ? `
+                                    <div class="text-xs text-gray-600 line-clamp-2" title="${item.content}">
+                                        ${item.content}
+                                    </div>
+                                ` : ''}
+                            </div>
+                        `;
+                        
+                        imagesGrid.appendChild(gridItem);
+                    });
+                    
+                    imagesSection.appendChild(imagesGrid);
+                    content.appendChild(imagesSection);
+                }
+                
+                // 显示链接类型内容
+                if (groupedItems.links.length > 0) {
+                    const linksSection = document.createElement('div');
+                    linksSection.className = 'mb-6';
+                    linksSection.innerHTML = `
+                        <h3 class="text-lg font-semibold text-gray-800 mb-3 flex items-center">
+                            <i class="fas fa-link text-green-500 mr-2"></i>链接 (${groupedItems.links.length})
+                        </h3>
+                    `;
+                    
+                    groupedItems.links.forEach(item => {
+                        const itemDiv = document.createElement('div');
+                        itemDiv.className = 'bg-gradient-card rounded-xl p-3 border border-border-light hover:shadow-card transition-all mb-3';
+                        
+                        const urlMatch = item.content.match(/(https?:\/\/[^\s]+)/);
+                        const hasUrl = urlMatch && urlMatch[0];
+                        
+                        itemDiv.innerHTML = `
+                            <div class="${hasUrl ? 'cursor-pointer hover:bg-gray-50 rounded-lg transition-colors' : ''}" 
+                                 ${hasUrl ? `onclick="window.open('${urlMatch[0]}', '_blank')"` : ''}>
+                                <div class="flex items-center justify-between gap-3">
+                                    <div class="flex items-center gap-3 flex-1 min-w-0">
+                                        <input type="checkbox" class="custom-selection-checkbox rounded border-gray-300 text-blue-600 focus:ring-blue-500" 
+                                               data-custom-id="${item.id}" onchange="updateCustomSelectionUI()" onclick="event.stopPropagation()" />
+                                        <div class="flex-1 min-w-0">
+                                            <p class="text-text-primary font-medium text-sm leading-relaxed break-words truncate">${item.content}</p>
+                                        </div>
+                                        <div class="flex-shrink-0">
+                                            <i class="fas fa-link text-green-500"></i>
+                                        </div>
+                                    </div>
+                                    
+                                    <div class="flex space-x-2 flex-shrink-0">
+                                        <button onclick="event.stopPropagation(); editItem(${item.id})" class="text-text-secondary hover:text-primary transition-colors p-1 rounded">
+                                            <i class="fas fa-edit text-sm"></i>
+                                        </button>
+                                        <button onclick="event.stopPropagation(); deleteItem(${item.id})" class="text-text-secondary hover:text-red-500 transition-colors p-1 rounded">
+                                            <i class="fas fa-trash text-sm"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        `;
+                        
+                        linksSection.appendChild(itemDiv);
+                    });
+                    
+                    content.appendChild(linksSection);
+                }
+                
+                // 显示待办事项类型内容
+                if (groupedItems.todo.length > 0) {
+                    const todoSection = document.createElement('div');
+                    todoSection.className = 'mb-6';
+                    todoSection.innerHTML = `
+                        <h3 class="text-lg font-semibold text-gray-800 mb-3 flex items-center">
+                            <i class="fas fa-tasks text-red-500 mr-2"></i>待办事项 (${groupedItems.todo.length})
+                        </h3>
+                    `;
+                    
+                    groupedItems.todo.forEach(item => {
+                        const itemDiv = document.createElement('div');
+                        itemDiv.className = 'bg-gradient-card rounded-xl p-4 border border-border-light hover:shadow-card transition-all mb-3';
+                        
+                        const countdown = computeCountdown(item.due_date, item.due_time);
+                        let isOverdue = false;
+                        if (item.due_date) {
+                            const dueDateTime = new Date(`${item.due_date} ${item.due_time || '23:59'}`.replace(/-/g, '/'));
+                            if (!isNaN(dueDateTime.getTime()) && dueDateTime.getFullYear() > 1990) {
+                                isOverdue = dueDateTime < new Date();
+                            }
+                        }
+                        
+                        itemDiv.innerHTML = `
+                            <div class="flex justify-between items-start mb-3">
+                                <div class="flex items-center space-x-2 flex-1">
+                                    <div class="flex items-center">
+                                        <input type="checkbox" ${item.is_completed ? 'checked' : ''} 
+                                               onchange="toggleTodoComplete(${item.id}, this.checked)" 
+                                               class="text-green-600 focus:ring-green-500 rounded cursor-pointer" 
+                                               title="${item.is_completed ? '点击标记为未完成' : '点击标记为完成'}">
+                                        <i class="fas fa-tasks ${item.is_completed ? 'text-green-500' : 'text-red-500'}"></i>
+                                    </div>
+                                    <input type="checkbox" class="custom-selection-checkbox rounded border-gray-300 text-blue-600 focus:ring-blue-500" 
+                                           data-custom-id="${item.id}" onchange="updateCustomSelectionUI()" onclick="event.stopPropagation()" />
+                                </div>
+                                <div class="flex space-x-2">
+                                    <button onclick="editItem(${item.id})" class="text-text-secondary hover:text-primary transition-colors">
+                                        <i class="fas fa-edit"></i>
+                                    </button>
+                                    <button onclick="deleteItem(${item.id})" class="text-text-secondary hover:text-red-500 transition-colors">
+                                        <i class="fas fa-trash"></i>
+                                    </button>
+                                </div>
+                            </div>
+                            <p class="text-text-secondary text-sm mb-3">${item.content}</p>
+                            <div class="mb-2 flex items-center space-x-2 flex-wrap gap-1">
+                                ${item.is_completed ? 
+                                    `<span class="bg-green-100 text-green-800 px-2 py-1 rounded-full text-xs"><i class="fas fa-check mr-1"></i>已完成</span>` : 
+                                    `<span class="bg-red-100 text-red-800 px-2 py-1 rounded-full text-xs animate-pulse border-2 border-red-300"><i class="fas fa-exclamation-triangle mr-1"></i>未完成</span>`}
+                                ${countdown ? `<span class="text-xs px-2 py-1 rounded-full ${isOverdue ? 'bg-red-100 text-red-700' : 'bg-blue-100 text-blue-700'}" data-countdown-ts="${escapeHtml(item.due_date || '')} ${escapeHtml(item.due_time || '')}" title="距离截止时间">
+                                    <i class="fas fa-hourglass-half mr-1"></i>${countdown}
+                                </span>` : ''}
+                                ${item.due_date ? `<span class="text-xs text-gray-500"><i class="fas fa-calendar-alt mr-1"></i>${item.due_date}${item.due_time ? ' ' + item.due_time : ''}</span>` : ''}
+                            </div>
+                            <div class="flex justify-between items-center">
+                                <div class="flex space-x-2">${item.tags && item.tags.length > 0 ? 
+                                    item.tags.map(tag => `<span class="bg-primary/10 text-primary px-2 py-1 rounded-full text-xs">${tag}</span>`).join(' ') : ''}</div>
+                                <span class="text-xs text-text-secondary">${formatDateTime(item.created_at)}</span>
+                            </div>
+                        `;
+                        
+                        todoSection.appendChild(itemDiv);
+                    });
+                    
+                    content.appendChild(todoSection);
+                }
+                
+                // 显示备忘录类型内容
+                if (groupedItems.inspiration.length > 0) {
+                    const inspirationSection = document.createElement('div');
+                    inspirationSection.className = 'mb-6';
+                    inspirationSection.innerHTML = `
+                        <h3 class="text-lg font-semibold text-gray-800 mb-3 flex items-center">
+                            <i class="fas fa-sticky-note text-yellow-500 mr-2"></i>备忘录 (${groupedItems.inspiration.length})
+                        </h3>
+                    `;
+                    
+                    groupedItems.inspiration.forEach(item => {
+                        const itemDiv = document.createElement('div');
+                        itemDiv.className = 'bg-gradient-card rounded-xl p-4 border border-border-light hover:shadow-card transition-all mb-3';
+                        
+                        itemDiv.innerHTML = `
+                            <div class="flex justify-between items-start mb-3">
+                                <div class="flex items-center space-x-2 flex-1">
+                                    <div class="flex items-center">
+                                        <i class="fas fa-sticky-note text-yellow-500 mr-2"></i>
+                                    </div>
+                                    <input type="checkbox" class="custom-selection-checkbox rounded border-gray-300 text-blue-600 focus:ring-blue-500" 
+                                           data-custom-id="${item.id}" onchange="updateCustomSelectionUI()" onclick="event.stopPropagation()" />
+                                    </div>
+                                <div class="flex space-x-2">
+                                    <button onclick="editItem(${item.id})" class="text-text-secondary hover:text-primary transition-colors">
+                                        <i class="fas fa-edit"></i>
+                                    </button>
+                                    <button onclick="deleteItem(${item.id})" class="text-text-secondary hover:text-red-500 transition-colors">
+                                        <i class="fas fa-trash"></i>
+                                    </button>
+                                </div>
+                            </div>
+                            <p class="text-text-secondary text-sm mb-3">${item.content}</p>
+                            <div class="flex justify-between items-center">
+                                <div class="flex space-x-2">${item.tags && item.tags.length > 0 ? 
+                                    item.tags.map(tag => `<span class="bg-primary/10 text-primary px-2 py-1 rounded-full text-xs">${tag}</span>`).join(' ') : ''}</div>
+                                <span class="text-xs text-text-secondary">${formatDateTime(item.created_at)}</span>
+                            </div>
+                        `;
+                        
+                        inspirationSection.appendChild(itemDiv);
+                    });
+                    
+                    content.appendChild(inspirationSection);
+                }
+                
+                // 显示其他自定义内容
+                if (groupedItems.custom.length > 0) {
+                    const customSection = document.createElement('div');
+                    customSection.className = 'mb-6';
+                    customSection.innerHTML = `
+                        <h3 class="text-lg font-semibold text-gray-800 mb-3 flex items-center">
+                            <i class="fas fa-layer-group text-purple-500 mr-2"></i>其他内容 (${groupedItems.custom.length})
+                        </h3>
+                    `;
+                    
+                    groupedItems.custom.forEach(item => {
+                        const itemDiv = document.createElement('div');
+                        itemDiv.className = 'bg-gradient-card rounded-xl p-4 border border-border-light hover:shadow-card transition-all mb-3';
+                        
+                        itemDiv.innerHTML = `
+                            <div class="flex justify-between items-start mb-3">
+                                <div class="flex items-center space-x-2 flex-1">
+                                    <div class="flex items-center">
+                                        <i class="fas fa-layer-group text-purple-500 mr-2"></i>
+                                    </div>
+                                    <input type="checkbox" class="custom-selection-checkbox rounded border-gray-300 text-blue-600 focus:ring-blue-500" 
+                                           data-custom-id="${item.id}" onchange="updateCustomSelectionUI()" onclick="event.stopPropagation()" />
+                                    </div>
+                                <div class="flex space-x-2">
+                                    <button onclick="editItem(${item.id})" class="text-text-secondary hover:text-primary transition-colors">
+                                        <i class="fas fa-edit"></i>
+                                    </button>
+                                    <button onclick="deleteItem(${item.id})" class="text-text-secondary hover:text-red-500 transition-colors">
+                                        <i class="fas fa-trash"></i>
+                                    </button>
+                                </div>
+                            </div>
+                            <p class="text-text-secondary text-sm mb-3">${item.content}</p>
+                            <div class="flex justify-between items-center">
+                                <div class="flex space-x-2">${item.tags && item.tags.length > 0 ? 
+                                    item.tags.map(tag => `<span class="bg-primary/10 text-primary px-2 py-1 rounded-full text-xs">${tag}</span>`).join(' ') : ''}</div>
+                                <span class="text-xs text-text-secondary">${formatDateTime(item.created_at)}</span>
+                            </div>
+                        `;
+                        
+                        customSection.appendChild(itemDiv);
+                    });
+                    
+                    content.appendChild(customSection);
+                }
+                
+                return; // 自定义看板使用特殊渲染逻辑，直接返回
+            }
+            
                          // 如果是相册类型，使用宫格布局
              else if (contentType === 'images') {
                  // 创建批量操作控制栏
@@ -2112,7 +2615,7 @@ async function loadKanbanContent(type) {
                                 ${fileName}
                             </div>
                             <div class="text-xs text-gray-500 mb-2">
-                                ${formatDate(item.created_at)}
+                                ${formatDateTime(item.created_at)}
                             </div>
                             ${tags ? `<div class="flex flex-wrap gap-1 mb-2">${tags}</div>` : ''}
                             ${item.content && item.content.trim() ? `
@@ -2248,6 +2751,24 @@ async function loadKanbanContent(type) {
                                onchange="updateFileSelectionUI()" />
                         <span class="text-xs text-text-secondary">选择</span>
                     </label>
+                `;
+            } else if (type === 'inspiration') {
+                // 备忘录类型提供checkbox选择功能
+                selectionCheckbox = `
+                    <input type="checkbox" class="inspiration-selection-checkbox rounded border-gray-300 text-blue-600 focus:ring-blue-500" 
+                           data-inspiration-id="${item.id}" onchange="updateInspirationSelectionUI()" onclick="event.stopPropagation()" />
+                `;
+            } else if (type === 'password') {
+                // 保密区类型提供checkbox选择功能
+                selectionCheckbox = `
+                    <input type="checkbox" class="password-selection-checkbox rounded border-gray-300 text-blue-600 focus:ring-blue-500" 
+                           data-password-id="${item.id}" onchange="updatePasswordSelectionUI()" onclick="event.stopPropagation()" />
+                `;
+            } else if (type === 'custom') {
+                // 自定义看板类型提供checkbox选择功能
+                selectionCheckbox = `
+                    <input type="checkbox" class="custom-selection-checkbox rounded border-gray-300 text-blue-600 focus:ring-blue-500" 
+                           data-custom-id="${item.id}" onchange="updateCustomSelectionUI()" onclick="event.stopPropagation()" />
                 `;
             }
 
@@ -7104,6 +7625,311 @@ function goToToday() {
     const now = new Date();
     currentCalendarDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     updateCalendarDisplay();
+}
+
+// ==================== 批量删除功能 ====================
+
+// 备忘录选择管理
+let selectedInspiration = new Set();
+
+function toggleSelectAllInspiration(checked) {
+    const checkboxes = document.querySelectorAll('.inspiration-selection-checkbox');
+    checkboxes.forEach(cb => {
+        cb.checked = checked;
+        if (checked) {
+            selectedInspiration.add(parseInt(cb.dataset.inspirationId));
+        } else {
+            selectedInspiration.delete(parseInt(cb.dataset.inspirationId));
+        }
+    });
+    updateInspirationSelectionUI();
+}
+
+function updateInspirationSelectionUI() {
+    const checkboxes = document.querySelectorAll('.inspiration-selection-checkbox');
+    selectedInspiration.clear();
+    
+    checkboxes.forEach(cb => {
+        if (cb.checked) {
+            selectedInspiration.add(parseInt(cb.dataset.inspirationId));
+        }
+    });
+    
+    const hasSelection = selectedInspiration.size > 0;
+    const batchDeleteBtn = document.getElementById('batch-delete-inspiration-btn');
+    
+    if (batchDeleteBtn) {
+        batchDeleteBtn.disabled = !hasSelection;
+        batchDeleteBtn.innerHTML = `<i class="fas fa-trash mr-1"></i>删除选中${hasSelection ? ` (${selectedInspiration.size})` : ''}`;
+    }
+    
+    // 更新选择计数
+    const selectionCount = document.getElementById('selection-count');
+    if (selectionCount) {
+        selectionCount.textContent = `已选择 ${selectedInspiration.size} 项`;
+    }
+}
+
+// 保密区选择管理
+let selectedPassword = new Set();
+
+function toggleSelectAllPassword(checked) {
+    const checkboxes = document.querySelectorAll('.password-selection-checkbox');
+    checkboxes.forEach(cb => {
+        cb.checked = checked;
+        if (checked) {
+            selectedPassword.add(parseInt(cb.dataset.passwordId));
+        } else {
+            selectedPassword.delete(parseInt(cb.dataset.passwordId));
+        }
+    });
+    updatePasswordSelectionUI();
+}
+
+function updatePasswordSelectionUI() {
+    const checkboxes = document.querySelectorAll('.password-selection-checkbox');
+    selectedPassword.clear();
+    
+    checkboxes.forEach(cb => {
+        if (cb.checked) {
+            selectedPassword.add(parseInt(cb.dataset.passwordId));
+        }
+    });
+    
+    const hasSelection = selectedPassword.size > 0;
+    const batchDeleteBtn = document.getElementById('batch-delete-password-btn');
+    
+    if (batchDeleteBtn) {
+        batchDeleteBtn.disabled = !hasSelection;
+        batchDeleteBtn.innerHTML = `<i class="fas fa-trash mr-1"></i>删除选中${hasSelection ? ` (${selectedPassword.size})` : ''}`;
+    }
+    
+    // 更新选择计数
+    const selectionCount = document.getElementById('selection-count');
+    if (selectionCount) {
+        selectionCount.textContent = `已选择 ${selectedPassword.size} 项`;
+    }
+}
+
+// 自定义看板选择管理
+let selectedCustom = new Set();
+
+function toggleSelectAllCustom(checked) {
+    const checkboxes = document.querySelectorAll('.custom-selection-checkbox');
+    checkboxes.forEach(cb => {
+        cb.checked = checked;
+        if (checked) {
+            selectedCustom.add(parseInt(cb.dataset.customId));
+        } else {
+            selectedCustom.delete(parseInt(cb.dataset.customId));
+        }
+    });
+    updateCustomSelectionUI();
+}
+
+function updateCustomSelectionUI() {
+    const checkboxes = document.querySelectorAll('.custom-selection-checkbox');
+    selectedCustom.clear();
+    
+    checkboxes.forEach(cb => {
+        if (cb.checked) {
+            selectedCustom.add(parseInt(cb.dataset.customId));
+        }
+    });
+    
+    const hasSelection = selectedCustom.size > 0;
+    const batchDeleteBtn = document.getElementById('batch-delete-custom-btn');
+    
+    if (batchDeleteBtn) {
+        batchDeleteBtn.disabled = !hasSelection;
+        batchDeleteBtn.innerHTML = `<i class="fas fa-trash mr-1"></i>删除选中${hasSelection ? ` (${selectedCustom.size})` : ''}`;
+    }
+    
+    // 更新选择计数
+    const selectionCount = document.getElementById('selection-count');
+    if (selectionCount) {
+        selectionCount.textContent = `已选择 ${selectedCustom.size} 项`;
+    }
+}
+
+// 批量删除备忘录
+async function deleteBatchInspiration() {
+    if (selectedInspiration.size === 0) {
+        showToast('请先选择要删除的备忘录', 'error');
+        return;
+    }
+    
+    const count = selectedInspiration.size;
+    const confirmMessage = `确定要删除选中的 ${count} 条备忘录吗？删除后可在回收站恢复。`;
+    
+    if (!confirm(confirmMessage)) {
+        return;
+    }
+    
+    const deleteButton = document.getElementById('batch-delete-inspiration-btn');
+    let originalText = '';
+    
+    try {
+        // 显示加载状态
+        if (deleteButton) {
+            originalText = deleteButton.innerHTML;
+            deleteButton.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>删除中...';
+            deleteButton.disabled = true;
+        }
+        
+        // 批量删除API调用
+        const deletePromises = Array.from(selectedInspiration).map(async (id) => {
+            return apiRequest('/api/content/delete', {
+                method: 'POST',
+                body: JSON.stringify({ id: id })
+            });
+        });
+        
+        await Promise.all(deletePromises);
+        
+        showToast(`成功删除 ${count} 条备忘录`, 'success');
+        
+        // 清空选择并刷新界面
+        selectedInspiration.clear();
+        document.querySelectorAll('.inspiration-selection-checkbox').forEach(cb => cb.checked = false);
+        updateInspirationSelectionUI();
+        
+        // 刷新当前看板内容
+        if (currentKanban) {
+            await loadKanbanContent(currentKanban);
+            await updateKanbanStats();
+        }
+        
+    } catch (error) {
+        console.error('批量删除备忘录失败:', error);
+        showToast('删除失败，请稍后重试', 'error');
+        
+        // 恢复按钮状态
+        if (deleteButton && originalText) {
+            deleteButton.innerHTML = originalText;
+            deleteButton.disabled = selectedInspiration.size === 0;
+        }
+    }
+}
+
+// 批量删除保密区内容
+async function deleteBatchPassword() {
+    if (selectedPassword.size === 0) {
+        showToast('请先选择要删除的保密内容', 'error');
+        return;
+    }
+    
+    const count = selectedPassword.size;
+    const confirmMessage = `确定要删除选中的 ${count} 项保密内容吗？删除后可在回收站恢复。`;
+    
+    if (!confirm(confirmMessage)) {
+        return;
+    }
+    
+    const deleteButton = document.getElementById('batch-delete-password-btn');
+    let originalText = '';
+    
+    try {
+        // 显示加载状态
+        if (deleteButton) {
+            originalText = deleteButton.innerHTML;
+            deleteButton.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>删除中...';
+            deleteButton.disabled = true;
+        }
+        
+        // 批量删除API调用
+        const deletePromises = Array.from(selectedPassword).map(async (id) => {
+            return apiRequest('/api/content/delete', {
+                method: 'POST',
+                body: JSON.stringify({ id: id })
+            });
+        });
+        
+        await Promise.all(deletePromises);
+        
+        showToast(`成功删除 ${count} 项保密内容`, 'success');
+        
+        // 清空选择并刷新界面
+        selectedPassword.clear();
+        document.querySelectorAll('.password-selection-checkbox').forEach(cb => cb.checked = false);
+        updatePasswordSelectionUI();
+        
+        // 刷新当前看板内容
+        if (currentKanban) {
+            await loadKanbanContent(currentKanban);
+            await updateKanbanStats();
+        }
+        
+    } catch (error) {
+        console.error('批量删除保密区内容失败:', error);
+        showToast('删除失败，请稍后重试', 'error');
+        
+        // 恢复按钮状态
+        if (deleteButton && originalText) {
+            deleteButton.innerHTML = originalText;
+            deleteButton.disabled = selectedPassword.size === 0;
+        }
+    }
+}
+
+// 批量删除自定义看板内容
+async function deleteBatchCustom() {
+    if (selectedCustom.size === 0) {
+        showToast('请先选择要删除的自定义内容', 'error');
+        return;
+    }
+    
+    const count = selectedCustom.size;
+    const confirmMessage = `确定要删除选中的 ${count} 项自定义内容吗？删除后可在回收站恢复。`;
+    
+    if (!confirm(confirmMessage)) {
+        return;
+    }
+    
+    const deleteButton = document.getElementById('batch-delete-custom-btn');
+    let originalText = '';
+    
+    try {
+        // 显示加载状态
+        if (deleteButton) {
+            originalText = deleteButton.innerHTML;
+            deleteButton.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>删除中...';
+            deleteButton.disabled = true;
+        }
+        
+        // 批量删除API调用
+        const deletePromises = Array.from(selectedCustom).map(async (id) => {
+            return apiRequest('/api/content/delete', {
+                method: 'POST',
+                body: JSON.stringify({ id: id })
+            });
+        });
+        
+        await Promise.all(deletePromises);
+        
+        showToast(`成功删除 ${count} 项自定义内容`, 'success');
+        
+        // 清空选择并刷新界面
+        selectedCustom.clear();
+        document.querySelectorAll('.custom-selection-checkbox').forEach(cb => cb.checked = false);
+        updateCustomSelectionUI();
+        
+        // 刷新当前看板内容
+        if (currentKanban) {
+            await loadKanbanContent(currentKanban);
+            await updateKanbanStats();
+        }
+        
+    } catch (error) {
+        console.error('批量删除自定义看板内容失败:', error);
+        showToast('删除失败，请稍后重试', 'error');
+        
+        // 恢复按钮状态
+        if (deleteButton && originalText) {
+            deleteButton.innerHTML = originalText;
+            deleteButton.disabled = selectedCustom.size === 0;
+        }
+    }
 }
 </script>
 {% endblock %}

@@ -4,7 +4,7 @@ import sqlite3
 import requests
 import time
 from datetime import datetime, timezone, timedelta
-from flask import Flask, render_template, request, jsonify, session, redirect, url_for
+from flask import Flask, render_template, request, jsonify, session, redirect, url_for, send_from_directory
 from werkzeug.utils import secure_filename
 from werkzeug.security import generate_password_hash, check_password_hash
 import uuid
@@ -818,7 +818,7 @@ def classify_content_local(content):
     todo_keywords = ['需要做', '要做', '完成', '任务', '办理', '处理', '解决', '准备', '联系', '购买', '做', '会议', '活动', '安排', '提醒', '日程', '面试', '培训', '作业', '项目', '计划', '目标']
     
     # 时间相关词汇（强烈暗示待办事项）
-    time_todo_keywords = ['今天', '明天', '下周', '下月', '月底', '周末', '上午', '下午', '晚上', '点前', '点后', '之前', '之后', '小时后', '分钟后']
+    time_todo_keywords = ['今天', '明天', '后天', '下周', '下月', '月底', '周末', '上午', '下午', '晚上', '凌晨', '中午', '点前', '点后', '之前', '之后', '小时后', '分钟后', '点', '点半', '分']
     
     # 学习考试相关（需要更具体的上下文）
     exam_study_keywords = ['考试', '复习', '预习', '学习计划', '考试准备']
@@ -885,6 +885,10 @@ def classify_content_local(content):
     if best_category == 'todo':
         # 使用统一的时间解析逻辑
         due_date = calculate_relative_date_unified(content)
+        
+        # 如果只说了时间但没有明确日期，默认设置为今天
+        if due_date is None and any(keyword in content_lower for keyword in ['点', '点半', '分', '上午', '下午', '晚上', '凌晨', '中午']):
+            due_date = datetime.now().strftime('%Y-%m-%d')
         
         # 中文数字转换功能
         def convert_chinese_number(text):
@@ -1441,18 +1445,47 @@ def chat():
             rows = rule_cur.fetchall()
             conn_rules.close()
 
+            print(f"🔍 检查自定义看板规则: 用户ID={session['user_id']}, 找到{len(rows)}个看板")
+            
             for name, rules_json in rows:
                 try:
                     rules = json.loads(rules_json) if rules_json else {}
                 except json.JSONDecodeError:
                     rules = {}
                 keywords = rules.get('keywords', []) if isinstance(rules, dict) else []
+                print(f"🔍 检查看板'{name}': 关键字={keywords}")
+                
                 if any(kw and kw in processed_message for kw in keywords):
                     classification['category'] = 'custom'
                     forced_sub_category = name  # 🔥 重新启用：根据关键字匹配设置看板名称
+                    print(f"🎯 匹配到自定义看板规则: 看板名称='{name}', 关键字={keywords}, 内容='{processed_message}'")
                     break
+                else:
+                    print(f"❌ 看板'{name}'的关键字不匹配: 关键字={keywords}, 内容='{processed_message}'")
         except Exception as e:
             print(f"自定义看板规则匹配失败: {e}")
+    
+    # 调试信息
+    print(f"🔍 AI分类结果: category={classification['category']}, forced_sub_category={forced_sub_category}")
+    
+    # 确保自定义看板有正确的sub_category
+    if classification['category'] == 'custom' and not forced_sub_category:
+        print(f"⚠️ 警告: 内容被分类为custom但没有sub_category，尝试从内容中提取看板名称")
+        # 尝试从内容中直接匹配看板名称
+        try:
+            conn_rules = get_db_connection()
+            rule_cur = conn_rules.cursor()
+            rule_cur.execute('SELECT name FROM custom_boards WHERE user_id = ?', (session['user_id'],))
+            board_names = [row[0] for row in rule_cur.fetchall()]
+            conn_rules.close()
+            
+            for board_name in board_names:
+                if board_name in processed_message:
+                    forced_sub_category = board_name
+                    print(f"🎯 从内容中提取到看板名称: {board_name}")
+                    break
+        except Exception as e:
+            print(f"从内容中提取看板名称失败: {e}")
     
     # 保存内容
     conn = get_db_connection()
@@ -1463,6 +1496,12 @@ def chat():
     is_encrypted = True if classification.get('category') == 'password' else False
     # 自定义看板不使用优先级功能
     priority_value = None if classification['category'] == 'custom' else classification.get('priority', 1)
+    
+    # 调试信息：显示保存前的变量值
+    print(f"💾 准备保存内容到数据库:")
+    print(f"   - category: {classification['category']}")
+    print(f"   - forced_sub_category: {forced_sub_category}")
+    print(f"   - content: {processed_message[:50]}...")
     
     cursor.execute('''
         INSERT INTO content (
@@ -1485,6 +1524,8 @@ def chat():
         current_time,
         current_time
     ))
+    
+    print(f"✅ 内容已保存到数据库，ID: {cursor.lastrowid}")
 
     content_id = cursor.lastrowid
 
@@ -4398,8 +4439,20 @@ def download_file(content_id):
             return jsonify({'error': '该内容没有关联文件'}), 400
         
         # 构建实际文件路径
-        actual_path = file_path.lstrip('/')
-        full_path = os.path.join(app.root_path, actual_path)
+        # 修复：使用正确的项目根目录路径
+        if file_path.startswith('static/uploads/'):
+            # 对于上传的文件，使用项目根目录
+            project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+            full_path = os.path.join(project_root, file_path)
+        else:
+            # 对于其他文件，使用app.root_path
+            actual_path = file_path.lstrip('/')
+            full_path = os.path.join(app.root_path, actual_path)
+        
+        print(f"🔍 下载文件路径调试:")
+        print(f"   - 原始file_path: {file_path}")
+        print(f"   - 构建的full_path: {full_path}")
+        print(f"   - 文件是否存在: {os.path.exists(full_path)}")
         
         if not os.path.exists(full_path):
             return jsonify({'error': '文件不存在'}), 404
@@ -4417,6 +4470,30 @@ def download_file(content_id):
         return jsonify({'error': '下载失败'}), 500
     finally:
         conn.close()
+
+# 静态文件路由 - 用于提供上传的文件
+@app.route('/static/uploads/<filename>')
+def uploaded_file(filename):
+    """提供上传的文件"""
+    try:
+        # 使用绝对路径确保正确找到文件
+        upload_folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'static', 'uploads')
+        upload_folder = os.path.abspath(upload_folder)
+        print(f"尝试访问文件: {filename}, 上传文件夹: {upload_folder}")
+        
+        if not os.path.exists(upload_folder):
+            print(f"上传文件夹不存在: {upload_folder}")
+            return jsonify({'error': '上传文件夹不存在'}), 404
+            
+        file_path = os.path.join(upload_folder, filename)
+        if not os.path.exists(file_path):
+            print(f"文件不存在: {file_path}")
+            return jsonify({'error': '文件不存在'}), 404
+            
+        return send_from_directory(upload_folder, filename)
+    except Exception as e:
+        print(f"静态文件访问错误: {e}")
+        return jsonify({'error': '文件不存在'}), 404
 
 # 分享文件下载路由
 @app.route('/download-shared/<share_id>/<int:content_id>')
@@ -4912,6 +4989,71 @@ def delete_custom_board(board_id):
     except Exception as e:
         print(f"删除自定义看板失败: {e}")
         return jsonify({'error': '删除失败'}), 500
+    finally:
+        conn.close()
+
+@app.route('/api/content/custom', methods=['GET'])
+def get_custom_kanban_content():
+    """获取自定义看板的内容"""
+    if 'user_id' not in session:
+        return jsonify({'error': '未登录'}), 401
+    
+    sub_category = request.args.get('sub_category', '')
+    if not sub_category:
+        return jsonify({'error': '自定义看板名称不能为空'}), 400
+    
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    
+    try:
+        # 查询属于指定自定义看板的内容
+        # 修复：显示所有sub_category匹配的内容，不管category是什么
+        cursor.execute('''
+            SELECT 
+                id, title, content, category, sub_category, tags, 
+                file_path, content_type, created_at, updated_at,
+                priority, is_completed, due_date, due_time
+            FROM content
+            WHERE user_id = ? 
+                AND sub_category = ?
+                AND (is_deleted IS NULL OR is_deleted = 0)
+            ORDER BY created_at DESC
+        ''', (session['user_id'], sub_category))
+        
+        content_items = cursor.fetchall()
+        
+        # 转换为字典格式
+        items = []
+        for item in content_items:
+            item_dict = {
+                'id': item[0],
+                'title': item[1] or '无标题',
+                'content': item[2] or '',
+                'category': item[3],
+                'sub_category': item[4],
+                'tags': json.loads(item[5]) if item[5] else [],
+                'file_path': item[6],
+                'content_type': item[7],
+                'created_at': item[8],
+                'updated_at': item[9],
+                'priority': item[10],
+                'is_completed': item[11],
+                'due_date': item[12],
+                'due_time': item[13]
+            }
+            items.append(item_dict)
+        
+        print(f"为用户 {session['user_id']} 加载自定义看板 '{sub_category}' 的内容，共 {len(items)} 条记录")
+        
+        return jsonify({
+            'success': True,
+            'data': items,
+            'total': len(items)
+        })
+        
+    except Exception as e:
+        print(f"获取自定义看板内容失败: {e}")
+        return jsonify({'error': '获取内容失败'}), 500
     finally:
         conn.close()
 
