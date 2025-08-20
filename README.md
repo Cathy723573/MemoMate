@@ -10,10 +10,6 @@
 ## 📖 项目简介
 
 **记己人MemoMate** 是一个创新的AI驱动信息管理助手，通过自然语言交互和智能分类技术，帮助用户高效收集、整理、管理和分享日常工作生活中的碎片化信息。
-|     |     |  |
-| --- | --- | ---|
-|     |     |  |
-|工作台应用![图片描述](docs/images/application.png)| 首页对话界面 ![图片描述](docs/images/startpage.png)| 看板分类界面 ![图片描述](docs/images/kanban.png)| 
 
 
 ### 🎯 解决的痛点
@@ -34,6 +30,15 @@
 - 🚀 **高性能**: Flask + SQLite，轻量级架构
 
 ## 🎬 项目演示
+
+### 📱 界面展示
+
+| WPS工作台应用 | 首页对话界面 | 看板分类界面 |
+|-------------|-------------|-------------|
+| ![工作台应用](docs/images/application.png) | ![首页对话界面](docs/images/startpage.png) | ![看板分类界面](docs/images/kanban.png) |
+| 在WPS协作工作台搜索"MemoMate" | 自然语言交互，智能分类 | 8维看板系统，高效管理 |
+
+### 📂 项目文档
 
 - 📺 [产品演示视频](demo/记己人演示.mp4)
 - 📋 [项目设计文档](docs/【项目设计】记己人MemoMate.md)
@@ -415,7 +420,10 @@ AI_Hackathon_MemoMate/
 │   ├── 【策划案】信息管理助手—记己人_MemoMate.md        # 完整产品策划案 (426行)
 │   ├── 【Cursor使用技巧】Bug修复&项目优化.md          # 开发经验总结 (251行)
 │   ├── 【验收要点】MemoMate 功能.md                # 功能验收测试要点 (85行)
-│   └── images/                                   # 文档图片
+│   └── images/                                   # 文档图片 (16张)
+│       ├── application.png                       # WPS工作台应用界面
+│       ├── startpage.png                         # 首页对话界面
+│       ├── kanban.png                            # 看板分类界面
 │       ├── demo.png                              # 项目演示截图
 │       ├── PMAgent.png                           # 产品经理Agent
 │       ├── PMdialog.png                          # PM对话截图
