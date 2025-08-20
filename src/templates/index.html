@@ -382,8 +382,14 @@ async function sendMessage() {
     try {
         const payload = { message };
         if (selectedQuickCategory) payload.category = selectedQuickCategory;
+        
+        // 如果当前在自定义看板中，传递看板名称作为子分类
+        if (window.currentCustomKanbanName && window.currentCustomKanbanName.trim() !== '') {
+            payload.category = 'custom';
+            payload.sub_category = window.currentCustomKanbanName;
+        }
         // 如果当前看板存在子分类选择（通过本页交互设置），附带 sub_category
-        if (window.currentSubcategoryByType && selectedQuickCategory && window.currentSubcategoryByType[selectedQuickCategory]) {
+        else if (window.currentSubcategoryByType && selectedQuickCategory && window.currentSubcategoryByType[selectedQuickCategory]) {
             payload.sub_category = window.currentSubcategoryByType[selectedQuickCategory];
         }
         

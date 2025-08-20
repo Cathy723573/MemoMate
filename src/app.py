@@ -813,33 +813,62 @@ def parse_classification_result(content_text, original_content):
 def classify_content_local(content):
     content_lower = content.lower()
     
-    # 关键词匹配规则
-    todo_keywords = ['需要', '要做', '完成', '任务', '工作', '办理', '处理', '解决', '准备', '联系', '购买', '学习', '做', '今天', '明天', '下周', '下月', '会议', '活动', '安排', '提醒', '日程', '时间', '点', '分', '小时', '上午', '下午', '晚上', '月底', '周末', '考试', '测试', '评估', '面试', '培训', '课程', '学习', '复习', '预习', '作业', '项目', '计划', '目标']
-    inspiration_keywords = ['想法', '创意', '点子', '灵感', '想到', '记住', '备忘', '笔记', '随想', '感悟', '思考', '记录']
+    # 🎯 更精确的关键词匹配规则
+    # 待办事项：需要明确的行动指向
+    todo_keywords = ['需要做', '要做', '完成', '任务', '办理', '处理', '解决', '准备', '联系', '购买', '做', '会议', '活动', '安排', '提醒', '日程', '面试', '培训', '作业', '项目', '计划', '目标']
+    
+    # 时间相关词汇（强烈暗示待办事项）
+    time_todo_keywords = ['今天', '明天', '下周', '下月', '月底', '周末', '上午', '下午', '晚上', '点前', '点后', '之前', '之后', '小时后', '分钟后']
+    
+    # 学习考试相关（需要更具体的上下文）
+    exam_study_keywords = ['考试', '复习', '预习', '学习计划', '考试准备']
+    
+    # 备忘录：思考、记录、信息类
+    inspiration_keywords = ['想法', '创意', '点子', '灵感', '想到', '记住', '备忘', '笔记', '随想', '感悟', '思考', '记录', '代码', '函数', '变量', '算法', '编程', '信息', '内容', '测试', '调试', '检查']
+    
     links_keywords = ['http', 'www', '.com', '.cn', '.org', '链接', '网址', '网站', '在线', '访问']
     images_keywords = ['图片', '照片', '截图', '拍照', '相片', '图像', '画面', '视频']
-    files_keywords = ['文件', '文档', 'pdf', 'word', 'excel', 'ppt', '资料', '报告', '材料']
+    files_keywords = ['上传文件', '下载文件', '文件管理', '保存文件', '删除文件', '文件夹', '附件', '文档管理', '下载', '上传']
     password_keywords = ['密码', '账号', '用户名', '登录', '账户', '密钥', '安全', '凭证']
     
-    # 计算匹配分数
-    def calculate_score(keywords):
+    # 🔥 更智能的匹配算法
+    def calculate_smart_score(keywords, weight=1):
         score = 0
         for keyword in keywords:
             if keyword in content_lower:
-                score += 1
+                score += weight
         return score
     
+    # 特殊检测：代码内容
+    code_indicators = ['function', 'def ', 'import ', 'class ', 'var ', 'let ', 'const ', 'if (', 'for (', 'while (', '{', '}', '[]', 'generate_', 'ppt_', 'ss =', 'function(', '=>', 'console.log', 'print(']
+    is_code = sum(1 for indicator in code_indicators if indicator in content) >= 3
+    
+    # 特殊检测：只包含技术词汇但不是文件操作
+    tech_words_only = any(word in content_lower for word in ['ppt', 'excel', 'word', 'pdf']) and not any(word in content_lower for word in ['上传', '下载', '保存', '文件夹', '附件'])
+    
+    # 特殊检测：简单测试/信息类内容
+    is_simple_info = any(pattern in content_lower for pattern in ['测试', '信息', '内容', '数据', '记录']) and len(content) < 20
+    
+    # 计算各类别分数
     scores = {
-        'todo': calculate_score(todo_keywords),
-        'inspiration': calculate_score(inspiration_keywords),
-        'links': calculate_score(links_keywords),
-        'images': calculate_score(images_keywords),
-        'files': calculate_score(files_keywords),
-        'password': calculate_score(password_keywords)
+        'todo': calculate_smart_score(todo_keywords, 2) + calculate_smart_score(time_todo_keywords, 3) + calculate_smart_score(exam_study_keywords, 1.5),
+        'inspiration': calculate_smart_score(inspiration_keywords, 1),
+        'links': calculate_smart_score(links_keywords, 3),
+        'images': calculate_smart_score(images_keywords, 3),
+        'files': calculate_smart_score(files_keywords, 3),
+        'password': calculate_smart_score(password_keywords, 3)
     }
     
-    # 找到最高分的分类
-    best_category = max(scores, key=scores.get) if max(scores.values()) > 0 else 'inspiration'
+    # 如果检测到代码内容、技术词汇或简单信息，强制归类到inspiration
+    if is_code or tech_words_only or is_simple_info:
+        best_category = 'inspiration'
+    else:
+        # 找到最高分的分类，但需要足够的置信度
+        max_score = max(scores.values())
+        if max_score >= 2:  # 提高阈值，避免误分类
+            best_category = max(scores, key=scores.get)
+        else:
+            best_category = 'inspiration'  # 默认为备忘录
     
     # 生成简单标签
     tags = []
@@ -1401,26 +1430,29 @@ def chat():
     if forced_category in valid_categories:
         classification['category'] = forced_category
 
-    # 简单自定义看板规则：若命中关键字，则归入 custom 看板，并以看板名称作为子分类
-    try:
-        conn_rules = get_db_connection()
-        rule_cur = conn_rules.cursor()
-        rule_cur.execute('SELECT name, rules_json FROM custom_boards WHERE user_id = ?', (session['user_id'],))
-        rows = rule_cur.fetchall()
-        conn_rules.close()
+    # 🎯 自定义看板智能匹配逻辑
+    # 1. 优先使用前端指定的看板名称（用户在看板界面聊天）
+    # 2. 如果没有指定，则根据关键字匹配到相应看板
+    if not (forced_category == 'custom' and forced_sub_category):
+        try:
+            conn_rules = get_db_connection()
+            rule_cur = conn_rules.cursor()
+            rule_cur.execute('SELECT name, rules_json FROM custom_boards WHERE user_id = ?', (session['user_id'],))
+            rows = rule_cur.fetchall()
+            conn_rules.close()
 
-        for name, rules_json in rows:
-            try:
-                rules = json.loads(rules_json) if rules_json else {}
-            except json.JSONDecodeError:
-                rules = {}
-            keywords = rules.get('keywords', []) if isinstance(rules, dict) else []
-            if any(kw and kw in processed_message for kw in keywords):
-                classification['category'] = 'custom'
-                forced_sub_category = name
-                break
-    except Exception as e:
-        print(f"自定义看板规则匹配失败: {e}")
+            for name, rules_json in rows:
+                try:
+                    rules = json.loads(rules_json) if rules_json else {}
+                except json.JSONDecodeError:
+                    rules = {}
+                keywords = rules.get('keywords', []) if isinstance(rules, dict) else []
+                if any(kw and kw in processed_message for kw in keywords):
+                    classification['category'] = 'custom'
+                    forced_sub_category = name  # 🔥 重新启用：根据关键字匹配设置看板名称
+                    break
+        except Exception as e:
+            print(f"自定义看板规则匹配失败: {e}")
     
     # 保存内容
     conn = get_db_connection()
@@ -1429,6 +1461,9 @@ def chat():
     # 构建插入SQL - 使用统一的时间函数
     current_time = get_current_time_str()
     is_encrypted = True if classification.get('category') == 'password' else False
+    # 自定义看板不使用优先级功能
+    priority_value = None if classification['category'] == 'custom' else classification.get('priority', 1)
+    
     cursor.execute('''
         INSERT INTO content (
             user_id, title, content, content_type, category, tags,
@@ -1444,7 +1479,7 @@ def chat():
         json.dumps(classification.get('tags', [])),
         classification.get('due_date'),
         classification.get('due_time'),
-        classification.get('priority', 1),
+        priority_value,  # 自定义看板使用None，其他看板使用默认值1
         1 if is_encrypted else 0,
         forced_sub_category,
         current_time,
@@ -1706,6 +1741,62 @@ def add_category_subcategory():
         conn.commit()
         conn.close()
         return jsonify({'success': True, 'message': '分类添加成功'})
+        
+    except sqlite3.Error as e:
+        conn.close()
+        return jsonify({'error': f'数据库错误: {e}'}), 500
+
+@app.route('/api/categories/subcategories', methods=['DELETE'])
+def delete_category_subcategory():
+    """删除分类及其下的所有内容"""
+    if 'user_id' not in session:
+        return jsonify({'error': '未登录'}), 401
+    
+    data = request.get_json() or {}
+    category = data.get('category', '')
+    subcategory = (data.get('subcategory') or '').strip()
+    
+    if not category or not subcategory:
+        return jsonify({'error': '参数不完整'}), 400
+    
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    try:
+        # 先检查分类是否存在
+        cursor.execute('SELECT id FROM subcategories WHERE user_id = ? AND category = ? AND name = ?', 
+                      (session['user_id'], category, subcategory))
+        subcategory_exists = cursor.fetchone()
+        
+        if not subcategory_exists:
+            conn.close()
+            return jsonify({'error': '分类不存在'}), 404
+        
+        # 查询该分类下有多少内容
+        cursor.execute('''
+            SELECT COUNT(*) FROM content 
+            WHERE user_id = ? AND category = ? AND sub_category = ?
+        ''', (session['user_id'], category, subcategory))
+        content_count = cursor.fetchone()[0]
+        
+        # 删除该分类下的所有内容
+        cursor.execute('''
+            DELETE FROM content 
+            WHERE user_id = ? AND category = ? AND sub_category = ?
+        ''', (session['user_id'], category, subcategory))
+        
+        # 删除分类本身
+        cursor.execute('''
+            DELETE FROM subcategories 
+            WHERE user_id = ? AND category = ? AND name = ?
+        ''', (session['user_id'], category, subcategory))
+        
+        conn.commit()
+        conn.close()
+        
+        return jsonify({
+            'success': True, 
+            'message': f'分类"{subcategory}"及其下的{content_count}项内容已删除'
+        })
         
     except sqlite3.Error as e:
         conn.close()

@@ -1705,6 +1705,10 @@ let currentSubcategoryByType = {};
 let currentCustomKanbanName = '';  // 当前自定义看板名称
 let currentCustomKanbanSubcategory = '';  // 当前自定义看板的子分类选择
 
+// 将变量设置为全局，供其他页面访问
+window.currentCustomKanbanName = currentCustomKanbanName;
+window.currentCustomKanbanSubcategory = currentCustomKanbanSubcategory;
+
 // 待办完成状态过滤
 let currentTodoCompletionFilter = 'all'; // 'all', 'completed', 'incomplete'
 
@@ -1997,7 +2001,7 @@ async function loadKanbanContent(type) {
                 return;
             }
             
-            // 如果是文件类型，使用优化的文件布局
+            // 如果是文件类型，使用宫格布局（类似相册）
             if (contentType === 'files') {
                 // 创建批量操作控制栏
                 const controlBar = document.createElement('div');
@@ -2027,126 +2031,104 @@ async function loadKanbanContent(type) {
                     </div>
                 `;
                 content.appendChild(controlBar);
+                
+                // 创建文件宫格容器
+                const gridContainer = document.createElement('div');
+                gridContainer.className = 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4';
+                
                 items.forEach(item => {
-                    const fileItem = document.createElement('div');
-                    fileItem.className = 'bg-white rounded-xl border border-gray-200 p-4 hover:shadow-md transition-all';
+                    const gridItem = document.createElement('div');
+                    gridItem.className = 'gallery-grid-item';
                     
                     const tags = item.tags && item.tags.length > 0 ? 
-                        item.tags.map(tag => `<span class="bg-primary/10 text-primary px-2 py-1 rounded-full text-xs">${tag}</span>`).join(' ') : '';
+                        item.tags.map(tag => `<span class="gallery-tag">${tag}</span>`).join(' ') : '';
                     
-                    // 文件图标和类型判断
-                    let fileIcon = 'fas fa-file';
-                    let iconColor = 'text-gray-500';
+                    // 获取文件扩展名和图标
+                    const fileName = item.file_path ? item.file_path.split('/').pop() : (item.title || '未知文件');
+                    const fileExt = fileName.split('.').pop().toLowerCase();
                     
-                    if (item.file_path) {
-                        const extension = item.file_path.split('.').pop().toLowerCase();
-                        switch (extension) {
-                            case 'pdf':
-                                fileIcon = 'fas fa-file-pdf';
-                                iconColor = 'text-red-500';
-                                break;
-                            case 'doc':
-                            case 'docx':
-                                fileIcon = 'fas fa-file-word';
-                                iconColor = 'text-blue-500';
-                                break;
-                            case 'xls':
-                            case 'xlsx':
-                                fileIcon = 'fas fa-file-excel';
-                                iconColor = 'text-green-500';
-                                break;
-                            case 'ppt':
-                            case 'pptx':
-                                fileIcon = 'fas fa-file-powerpoint';
-                                iconColor = 'text-orange-500';
-                                break;
-                            case 'zip':
-                            case 'rar':
-                            case '7z':
-                                fileIcon = 'fas fa-file-archive';
-                                iconColor = 'text-purple-500';
-                                break;
-                            case 'jpg':
-                            case 'jpeg':
-                            case 'png':
-                            case 'gif':
-                            case 'webp':
-                                fileIcon = 'fas fa-file-image';
-                                iconColor = 'text-pink-500';
-                                break;
-                            case 'mp4':
-                            case 'avi':
-                            case 'mov':
-                            case 'wmv':
-                                fileIcon = 'fas fa-file-video';
-                                iconColor = 'text-purple-600';
-                                break;
-                            case 'mp3':
-                            case 'wav':
-                            case 'flac':
-                                fileIcon = 'fas fa-file-audio';
-                                iconColor = 'text-indigo-500';
-                                break;
-                            default:
-                                fileIcon = 'fas fa-file';
-                                iconColor = 'text-gray-500';
-                        }
-                    }
+                    // 文件类型图标映射
+                    const fileIcons = {
+                        'pdf': 'fas fa-file-pdf text-red-500',
+                        'doc': 'fas fa-file-word text-blue-500',
+                        'docx': 'fas fa-file-word text-blue-500',
+                        'xls': 'fas fa-file-excel text-green-500',
+                        'xlsx': 'fas fa-file-excel text-green-500',
+                        'ppt': 'fas fa-file-powerpoint text-orange-500',
+                        'pptx': 'fas fa-file-powerpoint text-orange-500',
+                        'txt': 'fas fa-file-alt text-gray-500',
+                        'zip': 'fas fa-file-archive text-purple-500',
+                        'rar': 'fas fa-file-archive text-purple-500',
+                        'jpg': 'fas fa-file-image text-pink-500',
+                        'jpeg': 'fas fa-file-image text-pink-500',
+                        'png': 'fas fa-file-image text-pink-500',
+                        'gif': 'fas fa-file-image text-pink-500'
+                    };
                     
-                    fileItem.innerHTML = `
-                        <!-- 文件标题和日期行 -->
-                        <div class="flex justify-between items-start mb-3">
-                            <div class="flex items-center space-x-3 flex-1">
-                                <i class="${fileIcon} ${iconColor} text-2xl"></i>
-                                <div class="flex-1 min-w-0">
-                                    <p class="text-gray-900 font-medium truncate">上传的文件：${item.content || '未命名文件'}</p>
+                    const fileIcon = fileIcons[fileExt] || 'fas fa-file text-gray-400';
+                    
+                    // 文件预览区域
+                    const fileContent = `
+                        <div class="gallery-image-container">
+                            <div class="gallery-image bg-gradient-to-br from-gray-50 to-gray-100 flex items-center justify-center">
+                                <div class="text-center">
+                                    <i class="${fileIcon} text-6xl mb-3"></i>
+                                    <p class="text-xs text-gray-500 font-medium">.${fileExt.toUpperCase()}</p>
                                 </div>
                             </div>
-                            <span class="text-xs text-gray-500 ml-2 whitespace-nowrap">${formatDateTime(item.created_at)}</span>
-                        </div>
-                        
-                        <!-- 操作区域 -->
-                        <div class="flex items-center justify-between">
-                            <div class="flex items-center space-x-3">
-                                <!-- 选择框 -->
-                                <label class="flex items-center space-x-2 cursor-pointer">
-                                    <input type="checkbox" class="file-selection-checkbox rounded border-gray-300 text-blue-600 focus:ring-blue-500" 
-                                           data-file-id="${item.id}" onchange="updateFileSelectionUI()" />
-                                    <span class="text-sm text-gray-600">选择</span>
-                                </label>
-                                
-                                <!-- 下载按钮 -->
-                                <a href="/download/${item.id}" 
-                                   class="inline-flex items-center px-3 py-1.5 bg-blue-50 text-blue-700 text-sm rounded-lg hover:bg-blue-100 transition-colors">
-                                    <i class="fas fa-download mr-1.5"></i>下载
-                                </a>
-                            </div>
-                            
-                            <!-- 编辑和删除按钮 -->
-                            <div class="flex items-center space-x-2">
-                                <button onclick="editItem(${item.id})" 
-                                        class="p-2 text-gray-400 hover:text-blue-600 transition-colors rounded-lg hover:bg-blue-50"
-                                        title="编辑">
-                                    <i class="fas fa-edit"></i>
-                                </button>
-                                <button onclick="deleteItem(${item.id})" 
-                                        class="p-2 text-gray-400 hover:text-red-600 transition-colors rounded-lg hover:bg-red-50"
-                                        title="删除">
-                                    <i class="fas fa-trash"></i>
-                                </button>
+                            <div class="gallery-overlay">
+                                <div class="gallery-zoom-icon">
+                                    <i class="fas fa-download"></i>
+                                </div>
                             </div>
                         </div>
-                        
-                        <!-- 标签区域 -->
-                        ${tags ? `<div class="flex flex-wrap gap-2 mt-3">${tags}</div>` : ''}
-                        
-                        <!-- 优先级显示 -->
-                        ${item.priority > 1 ? `<div class="mt-2"><span class="bg-${item.priority === 3 ? 'red' : 'orange'}-100 text-${item.priority === 3 ? 'red' : 'orange'}-800 px-2 py-1 rounded-full text-xs">【${item.priority === 3 ? '高' : '中'}】</span></div>` : item.priority === 1 ? `<div class="mt-2"><span class="bg-gray-100 text-gray-600 px-2 py-1 rounded-full text-xs">【低】</span></div>` : ''}
                     `;
                     
-                    content.appendChild(fileItem);
+                    gridItem.innerHTML = `
+                        ${fileContent}
+                        <div class="gallery-content">
+                            <div class="gallery-actions">
+                                <div class="flex items-center space-x-2">
+                                    <i class="fas fa-file text-blue-500"></i>
+                                    <label class="flex items-center space-x-1 cursor-pointer">
+                                        <input type="checkbox" class="file-selection-checkbox" data-file-id="${item.id}" 
+                                               onchange="updateFileSelectionUI()" />
+                                        <span class="text-xs text-gray-500">选择</span>
+                                    </label>
+                                </div>
+                                <div class="flex space-x-1">
+                                    <a href="/download/${item.id}" class="gallery-action-btn" title="下载">
+                                        <i class="fas fa-download"></i>
+                                    </a>
+                                    <button onclick="editItem(${item.id})" class="gallery-action-btn" title="编辑">
+                                        <i class="fas fa-edit"></i>
+                                    </button>
+                                    <button onclick="deleteItem(${item.id})" class="gallery-action-btn" title="删除">
+                                        <i class="fas fa-trash"></i>
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="text-sm font-medium text-gray-800 mb-1 line-clamp-2" title="${fileName}">
+                                ${fileName}
+                            </div>
+                            <div class="text-xs text-gray-500 mb-2">
+                                ${formatDate(item.created_at)}
+                            </div>
+                            ${tags ? `<div class="flex flex-wrap gap-1 mb-2">${tags}</div>` : ''}
+                            ${item.content && item.content.trim() ? `
+                                <div class="text-xs text-gray-600 line-clamp-2" title="${item.content}">
+                                    ${item.content}
+                                </div>
+                            ` : ''}
+                        </div>
+                    `;
+                    
+                    gridContainer.appendChild(gridItem);
                 });
+                
+                content.appendChild(gridContainer);
                 return;
+
             }
             
             // 其他类型使用原来的列表布局
@@ -2388,6 +2370,15 @@ function closeKanbanModal() {
     const modal = document.getElementById('kanban-modal');
     modal.classList.add('hidden');
     modal.classList.remove('flex');
+    
+    // 清理自定义看板相关的全局变量，避免在主界面聊天时错误传递
+    if (currentKanban === 'custom') {
+        currentKanban = null;
+        currentCustomKanbanName = '';
+        currentCustomKanbanSubcategory = '';
+        window.currentCustomKanbanName = null;
+        window.currentCustomKanbanSubcategory = null;
+    }
 }
 
 // 应用筛选
@@ -5366,8 +5357,14 @@ async function renderSubcategoryTabs(type) {
     let resp, list, current;
     
     if (type === 'custom') {
-        // 自定义看板：临时使用硬编码的子分类，稍后可以改为从API获取
-        list = ['哈哈哈', '耶'];  // 从图片中看到的分类
+        // 自定义看板：从API获取真实的子分类数据
+        try {
+            resp = await apiRequest(`/api/subcategories?category=custom`);
+            list = resp.subcategories || [];
+        } catch (error) {
+            console.error('获取自定义看板分类失败:', error);
+            list = [];  // 如果API失败，使用空列表
+        }
         current = currentCustomKanbanSubcategory;
     } else {
         // 其他看板：使用原有逻辑
@@ -5377,13 +5374,92 @@ async function renderSubcategoryTabs(type) {
     }
     
     let html = '';
-    const btn = (name, active) => `
-        <button class="px-3 py-1 rounded-full text-sm border ${active ? 'bg-primary text-white border-primary' : 'bg-white text-text-secondary border-border-light hover:bg-gray-50'}" onclick="selectSubcategory('${type}', ${name ? `'${name.replace(/'/g, "\\'")}'` : 'null'})">${name || '默认'}</button>
+    
+    // 默认分类按钮（无删除按钮）
+    const defaultBtn = (active) => `
+        <button class="px-3 py-1 rounded-full text-sm border ${active ? 'bg-primary text-white border-primary' : 'bg-white text-text-secondary border-border-light hover:bg-gray-50'}" onclick="selectSubcategory('${type}', null)">默认</button>
     `;
-    html += btn('', current === '');
-    list.forEach(n => { html += btn(n, current === n); });
+    
+    // 自定义分类按钮（有删除按钮）
+    const customBtn = (name, active) => `
+        <div class="relative inline-block group">
+            <button class="px-3 py-1 rounded-full text-sm border ${active ? 'bg-primary text-white border-primary' : 'bg-white text-text-secondary border-border-light hover:bg-gray-50'}" onclick="selectSubcategory('${type}', '${name.replace(/'/g, "\\'")}')">${name}</button>
+            <button class="absolute -top-1 -right-1 w-4 h-4 bg-red-500 text-white rounded-full text-xs opacity-0 group-hover:opacity-100 transition-opacity hover:bg-red-600" onclick="deleteSubcategoryConfirm('${type}', '${name.replace(/'/g, "\\'")}')">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+    `;
+    
+    // 渲染默认分类
+    html += defaultBtn(current === '');
+    
+    // 渲染自定义分类
+    list.forEach(n => { 
+        html += customBtn(n, current === n); 
+    });
+    
+    // 新增分类按钮
     html += `<button class="px-3 py-1 rounded-full text-sm border border-dashed border-border-light text-text-secondary hover:bg-gray-50" onclick="addSubcategoryPrompt('${type}')"><i class=\"fas fa-plus mr-1\"></i>新分类</button>`;
+    
     tabs.innerHTML = html;
+}
+
+// 删除分类确认对话框
+function deleteSubcategoryConfirm(type, subcategory) {
+    // 阻止事件冒泡
+    event.stopPropagation();
+    
+    if (confirm(`确定要删除分类"${subcategory}"吗？\n\n⚠️ 警告：这将同时删除该分类下的所有内容，此操作不可撤销！`)) {
+        deleteSubcategory(type, subcategory);
+    }
+}
+
+// 删除分类及其下的所有内容
+async function deleteSubcategory(type, subcategory) {
+    try {
+        showToast('正在删除分类...', 'info');
+        
+        const response = await fetch('/api/categories/subcategories', {
+            method: 'DELETE',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                category: type,
+                subcategory: subcategory
+            })
+        });
+        
+        const result = await response.json();
+        
+        if (result.success) {
+            showToast(result.message, 'success');
+            
+            // 如果删除的是当前选中的分类，切换到默认分类
+            if (type === 'custom') {
+                if (currentCustomKanbanSubcategory === subcategory) {
+                    currentCustomKanbanSubcategory = '';
+                }
+            } else {
+                if (currentSubcategoryByType[type] === subcategory) {
+                    currentSubcategoryByType[type] = '';
+                }
+            }
+            
+            // 重新渲染分类标签
+            await renderSubcategoryTabs(type);
+            
+            // 重新加载看板内容
+            await loadKanbanContent(type);
+            
+        } else {
+            showToast(result.error || '删除失败', 'error');
+        }
+        
+    } catch (error) {
+        console.error('删除分类失败:', error);
+        showToast('删除失败，请重试', 'error');
+    }
 }
 
 // 渲染待办事项完成状态tabs
@@ -6938,6 +7014,10 @@ async function openCustomKanbanContent(kanbanName) {
     currentKanban = 'custom';
     currentCustomKanbanName = kanbanName;  // 设置当前自定义看板名称
     currentCustomKanbanSubcategory = '';   // 默认选中"默认"分类
+    
+    // 同步更新全局变量
+    window.currentCustomKanbanName = currentCustomKanbanName;
+    window.currentCustomKanbanSubcategory = currentCustomKanbanSubcategory;
     
     // 打开看板详情模态框
     const modal = document.getElementById('kanban-modal');
